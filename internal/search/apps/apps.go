@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/carloscage2026/quicklaunch/internal/match"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 )
 
@@ -32,7 +33,7 @@ type Provider struct {
 
 type entry struct {
 	app    App
-	lower  string // the name in lower case, for matching
+	name   match.Name
 	detail string
 }
 
@@ -46,7 +47,7 @@ func New(goos, home string) *Provider {
 func (p *Provider) Set(apps []App) {
 	entries := make([]entry, 0, len(apps))
 	for _, a := range apps {
-		entries = append(entries, entry{app: a, lower: strings.ToLower(a.Name), detail: Where(a, p.goos, p.home)})
+		entries = append(entries, entry{app: a, name: match.NewName(a.Name), detail: Where(a, p.goos, p.home)})
 	}
 	p.apps.Store(&entries)
 }
@@ -59,20 +60,25 @@ func (p *Provider) Len() int {
 	return 0
 }
 
-// Search returns the apps whose names match the query.
+// Search returns the apps whose names match the query, graded by
+// match.Query.Grade.
 func (p *Provider) Search(ctx context.Context, q search.Query) ([]search.Result, error) {
 	entries := p.apps.Load()
 	if entries == nil {
 		return nil, nil
 	}
-	query := strings.ToLower(strings.TrimSpace(q.Text))
+	mq := match.NewQuery(q.Text)
+	if mq.Empty() {
+		return nil, nil
+	}
 	var results []search.Result
-	for i, e := range *entries {
+	for i := range *entries {
 		if i%256 == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		rank := rank(e.lower, query)
-		if rank < 0 {
+		e := &(*entries)[i]
+		level := mq.Grade(&e.name)
+		if level == match.None {
 			continue
 		}
 		results = append(results, search.Result{
@@ -82,32 +88,10 @@ func (p *Provider) Search(ctx context.Context, q search.Query) ([]search.Result,
 			Detail: e.detail,
 			Path:   e.app.Path,
 			AppID:  e.app.ID,
-			Rank:   rank,
+			Rank:   int(level),
 		})
 	}
 	return results, nil
-}
-
-// rank grades how name matches q: 0 for a prefix, 1 for a word start, 2
-// for a substring, 3 for its letters in order, -1 for no match.
-func rank(name, q string) int {
-	switch {
-	case strings.HasPrefix(name, q):
-		return 0
-	case strings.Contains(name, " "+q) || strings.Contains(name, "-"+q):
-		return 1
-	case strings.Contains(name, q):
-		return 2
-	}
-	rest := name
-	for _, r := range q {
-		i := strings.IndexRune(rest, r)
-		if i < 0 {
-			return -1
-		}
-		rest = rest[i+len(string(r)):]
-	}
-	return 3
 }
 
 // Where says shortly where an app is, as goos names places: its folder on
