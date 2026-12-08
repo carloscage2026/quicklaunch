@@ -43,6 +43,8 @@ quicklaunch/
 ├── internal/
 │   ├── app/            组装：生命周期、托盘、窗口、依赖注入、日志
 │   └── views/          界面：panel（搜索面板）
+├── tools/              开发工具：commitlint（提交信息校验），共享代码在 tools/internal
+├── .githooks/          git 钩子：commit-msg 调用 commitlint
 └── .agents/skills/     MyGo 的 agent 技能，由 mygo init / install-skills 生成，不手改
 ```
 
@@ -73,3 +75,94 @@ go tool mygo build -platform darwin/arm64,windows/amd64   # 交叉打包
 - **文件写入。** 设置、历史等用户数据一律原子写入：写临时文件、fsync、rename。
 - **依赖注入而不是全局变量。** 时钟、文件系统根目录、系统服务通过参数或结构体字段传入；包级变量只放常量性质的值（样式、默认配置）。
 - **测试。** 纯逻辑用表驱动测试；构造文件用 `t.TempDir()`；视图用 `ui.NewTester`，并在测试末尾检查 `tt.Untracked()` 为空。
+
+## 提交规范
+
+提交信息用英文，格式是 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)：
+
+```
+<type>(<scope>)!: <subject>
+
+<body：说明为什么要改，而不是改了什么>
+
+BREAKING CHANGE: <破坏了什么，用户要怎么做>
+```
+
+- **首行** 不超过 72 个字符。`(<scope>)` 可以省略；`!` 只用于破坏性变更。冒号后面恰好一个空格。
+- **subject** 用英文祈使句（`add`，不是 `added` 或 `adds`），首字母小写，结尾不加句号。首行不能有中文、日文或韩文字符。
+- **body** 可选，和首行之间空一行，每行不超过 100 个字符（含 URL 的行除外）。正文用英文，可以引用非英文的原文（如文件名）。
+- **破坏性变更** 在冒号前加 `!`，或者加脚注 `BREAKING CHANGE: <说明>`（大写，写在行首）。
+- **禁止** 在提交信息的任何位置写 `[skip ci]`、`[ci skip]`、`[no ci]`、`[skip actions]`、`skip-checks: true` 等，引号里也不行：它们会让 GitHub 跳过工作流。
+- `fixup!`、`squash!`、`amend!` 只在本地使用，合并前用 `git rebase -i --autosquash` 压掉，CI 会拒绝它们。git 自己生成的合并提交（`Merge branch ...`）和回滚提交（`Revert "..."`）可以保留原样。
+
+示例：
+
+```
+feat(search): add pinyin initials matching
+fix(index): skip junctions on Windows
+perf(match): avoid allocating in the ranking loop
+build(deps): bump mygo to v1.0.0-beta.8
+docs: describe the release flow
+```
+
+### type
+
+只有 `feat`、`fix`、`perf` 和破坏性变更会写进 CHANGELOG 和更新说明。
+
+| type | 用途 |
+|---|---|
+| `feat` | 用户能感知的新功能 |
+| `fix` | 修复缺陷 |
+| `perf` | 性能改进，行为不变 |
+| `refactor` | 重构，行为不变 |
+| `docs` | 只改文档 |
+| `test` | 只改测试 |
+| `build` | 构建、依赖、打包配置（`go.mod`、`mygo.json`） |
+| `ci` | GitHub Actions 工作流 |
+| `chore` | 其他杂项，包括发布提交 `chore(release): v<版本>` |
+| `revert` | 回滚之前的提交 |
+| `style` | 只改格式，不影响代码含义 |
+
+### scope
+
+scope 可以省略。只能使用下表中的值；新增 scope 时同时改这张表和 `tools/internal/conventional` 里的列表，`TestScopesDocumented` 会检查两者一致。
+
+| scope | 范围 |
+|---|---|
+| `panel` | 搜索面板的界面和交互 |
+| `search` | 查询路由、结果合并与排序 |
+| `match` | 匹配引擎：规范化、命中等级、拼音 |
+| `index` | 文件索引：扫描、存储、快照、监听 |
+| `apps` | 已安装应用的搜索 |
+| `actions` | 对结果的操作：打开、显示、复制、终端、废纸篓 |
+| `web` | 网页搜索关键字 |
+| `commands` | 自定义命令 |
+| `calc` | 计算器 |
+| `history` | 使用频率、收藏、最近使用 |
+| `settings` | 设置的存储和设置窗口 |
+| `onboarding` | 首次启动引导 |
+| `permissions` | macOS 授权检查与引导 |
+| `update` | 自动更新与更新通道 |
+| `i18n` | 词条和翻译 |
+| `tray` | 托盘图标和菜单 |
+| `hotkey` | 全局热键 |
+| `release` | 版本号、CHANGELOG 和发布提交 |
+| `ci` | CI 和发布工作流 |
+| `deps` | 依赖升级 |
+| `tools` | `tools/` 下的开发工具 |
+| `docs` | 文档 |
+
+### 本地校验
+
+每个克隆启用一次提交钩子：
+
+```sh
+git config core.hooksPath .githooks
+```
+
+之后每次 `git commit` 都会运行 `go run ./tools/commitlint`。也可以手动检查：
+
+```sh
+go run ./tools/commitlint -message "feat(search): add pinyin initials matching"
+go run ./tools/commitlint -range origin/main..HEAD   # 推送前检查分支上的提交，按 CI 的规则
+```
