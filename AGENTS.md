@@ -26,7 +26,7 @@ Quicklaunch 是一个 Listary 式的键盘启动器：全局热键唤出浮动�
 - **只依赖 Go。** 不引入 Node、Bun、Rust 等运行时或构建依赖。新的 Go 依赖必须是纯 Go 实现、使用宽松的许可证（MIT、BSD、Apache-2.0），并在 PR 里说明为什么需要它。开发工具用 `go get -tool` 加进 `go.mod`，用 `go tool <名字>` 运行。
 - **线程。** signal 只在主线程读写。磁盘读写、`mygo.Shell.InstalledApps` 这类耗时操作放在 goroutine 里，结果通过 `ui.NewAsync`、`c.Post` 或 `Window.Update` 回到主线程。任何时候都不能阻塞主线程。
 - **视图。** 元素只在视图里创建（视图函数、`Children`、`Show`、`For`、`Dynamic`），不在事件处理函数、goroutine、`init` 或包级变量里创建。每个可交互的元素都要设置 `Label`，屏幕阅读器和测试都靠它找元素。
-- **界面文字不硬编码。** 一律使用 `locales` 生成的函数；新增词条时英文和简体中文同时加。（国际化在搭好之前，临时文字只允许出现在占位视图里。）
+- **界面文字不硬编码。** 一律使用 `locales` 生成的函数；新增词条时英文和简体中文同时加。
 - **外部命令不经过 shell。** 用 `exec.Command(程序, 参数...)` 执行，禁止拼接 shell 字符串；放进 URL 的用户输入必须用 `url.QueryEscape` 或 `url.PathEscape` 转义。
 - **隐私。** 不收集遥测数据。日志里不记录用户的查询内容和搜索结果，只记录计数、耗时和错误。
 - **密钥不进仓库。** `mygo-update.key`、证书和 p12/pfx 文件只保存在密码管理器和 GitHub secrets 里，`.gitignore` 已经挡住常见的文件名，不要绕过它。
@@ -40,9 +40,14 @@ quicklaunch/
 ├── main.go             入口：单实例锁、激活策略，其余交给 internal/app
 ├── mygo.json           应用配置：名称、标识、版本、签名、更新、国际化
 ├── resources/          随应用打包的资源，icon.png 是应用图标
+├── locales/            界面词条：en.json（源语言）、zh-Hans.json，以及生成的 catalog_gen.go
 ├── internal/
 │   ├── app/            组装：生命周期、托盘、窗口、依赖注入、日志
-│   └── views/          界面：panel（搜索面板）
+│   ├── actions/        对结果的操作：打开、显示、复制、终端、废纸篓
+│   ├── hotkey/         全局热键：默认值、回退、更换、录制时暂停
+│   ├── search/         结果类型、合并排序；子包 apps（已安装应用）
+│   ├── system/         系统调用的接口 Shell、真实实现 Desktop 和测试用的 Fake
+│   └── views/          界面：panel（搜索面板）、icons（图标缓存）、theme（共享样式）
 ├── tools/              开发工具：commitlint（提交信息校验），共享代码在 tools/internal
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
 ├── .github/            CI 工作流和 PR 模板
@@ -77,6 +82,28 @@ go tool mygo build -platform darwin/arm64,windows/amd64   # 交叉打包
 - **文件写入。** 设置、历史等用户数据一律原子写入：写临时文件、fsync、rename。
 - **依赖注入而不是全局变量。** 时钟、文件系统根目录、系统服务通过参数或结构体字段传入；包级变量只放常量性质的值（样式、默认配置）。
 - **测试。** 纯逻辑用表驱动测试；构造文件用 `t.TempDir()`；视图用 `ui.NewTester`，并在测试末尾检查 `tt.Untracked()` 为空。
+
+## 原生 UI 规范
+
+界面全部用 MyGo 的原生 UI 编写。完整规则见 `.agents/skills/mygo-maintenance/SKILL.md`，这里列出本项目最常用到的部分。
+
+- **视图只运行一次。** 视图函数在窗口创建时运行一次，元素一直存在到窗口关闭。会变化的内容交给绑定：给属性传 signal、memo 或函数（`ui.Text(func() string {...})`、`s.Dynamic(...)`），结构变化用 `ui.Show`、`ui.For`、`ui.Dynamic`。在视图体里直接 `Get()` 一个 signal 只读一次、不会更新，`go tool mygo vet .` 会报出来。
+- **状态放在 signal 里。** 可比较的值用 `ui.NewSignal`，切片和结构体用 `ui.NewSignalFunc(v, equal)` 并且每次 `Set` 一个新副本，不原地修改。跨组件共享的状态放在模型结构体（如 `panel.Panel`）的字段里，由 `New` 创建。
+- **耗时工作在 goroutine 里。** 搜索用 `ui.NewAsync`：键变化时它会取消旧请求，新结果到达前保留旧结果。视图外的 goroutine 用 `Window.Update` 回到主线程改 signal；视图内取 `c := ui.Current()` 后用 `c.Post`。
+- **长列表用 `ui.List`。** 它只创建可见的行。行的 key 用结果的稳定 ID（`search.Result.ID`），不要用下标。
+- **样式。** 共享的样式放在 `internal/views/theme`，颜色只用 `s.Palette` 里的主题色，它们跟随系统的浅色/深色外观。尺寸单位是 DIP。
+- **快捷键。** 窗口内的快捷键用 `ui.Shortcut`；应用自己的组合键用 `theme.Primary`（macOS 是 Command，其他平台是 Control）。全局热键只通过 `internal/hotkey` 注册。
+- **可访问性和测试。** 可交互的元素都设 `Label`（按钮的文字本身就是 Label），列表设 `RowLabel`。测试通过 Label 找元素：`tt.Click("Search")`。
+- **面板窗口。** 面板创建一次、隐藏而不关闭（`OnClose` 里 `PreventDefault`），失去焦点时隐藏；退出时允许关闭，否则会取消退出。
+
+## 国际化
+
+- 词条在 `locales/`：`en.json` 是源语言，包含所有词条和给译者的说明（`@key` 的 `description`）；`zh-Hans.json` 是简体中文翻译。格式是 ARB，消息用 ICU MessageFormat（`{count, plural, one {# file} other {# files}}`）。
+- `go tool mygo generate .`（`mygo dev` 和 `mygo build` 也会运行）根据词条生成 `locales/catalog_gen.go`，每个词条一个带类型的函数，如 `locales.PanelHintToggle(keys)`。生成的文件要提交，CI 用 `go tool mygo i18n check -generated .` 检查它是否最新。
+- 词条的 key 用小驼峰，按界面位置加前缀，如 `panel…`、`tray…`、`kind…`、`settings…`，相关词条排在一起。
+- 视图里把词条函数本身交给属性（`.Placeholder(locales.PanelPlaceholder)`），或在绑定里调用，切换语言时界面会原地更新。不要在视图体里把词条和其他文字拼接后再显示。
+- 测试默认使用英文；需要检查中文时调用 `tt.SetLocale("zh-Hans")`。用 `go tool mygo dev -lang zh-Hans` 以中文运行开发版，`-lang en-XA` 用伪语言检查文字是否被截断。
+- 应用名 `Quicklaunch` 不翻译。
 
 ## 提交规范
 

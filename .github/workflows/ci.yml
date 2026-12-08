@@ -36,6 +36,8 @@ jobs:
           GOOS=linux go vet ./...
       - name: mygo vet
         run: go tool mygo vet .
+      - name: Catalogs and their generated code
+        run: go tool mygo i18n check -generated .
       - name: staticcheck
         run: go tool staticcheck ./...
       - name: go mod tidy

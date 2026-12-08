@@ -1,0 +1,35 @@
+{
+  "@@locale": "en",
+
+  "panelSearchLabel": "Search",
+  "@panelSearchLabel": { "description": "The accessible name of the search field at the top of the panel." },
+  "panelPlaceholder": "Search apps, files and folders",
+  "@panelPlaceholder": { "description": "The search field's placeholder, while it is empty." },
+  "panelResultsLabel": "Results",
+  "@panelResultsLabel": { "description": "The accessible name of the list of results." },
+  "panelNoResults": "No results",
+  "@panelNoResults": { "description": "Shown in place of the results when nothing matches the query." },
+  "panelFindingApps": "Finding apps…",
+  "@panelFindingApps": { "description": "Shown in place of the results while the installed apps are listed for the first time." },
+  "panelTypeToSearch": "Type to search",
+  "@panelTypeToSearch": { "description": "Shown in place of the results while the query is empty and there is nothing to suggest." },
+  "panelHintToggle": "{keys} to show or hide",
+  "@panelHintToggle": {
+    "description": "The footer of the panel: the global hotkey that shows and hides it.",
+    "placeholders": { "keys": { "type": "String", "example": "⌥⇧Space" } }
+  },
+  "panelHintKeys": "↑↓ Choose   ↵ Open   esc Close",
+  "@panelHintKeys": { "description": "The footer of the panel: the keys that choose, open and close. Keep the key symbols." },
+
+  "kindApp": "App",
+  "@kindApp": { "description": "The tag of a result that is an application." },
+  "kindFolder": "Folder",
+  "@kindFolder": { "description": "The tag of a result that is a folder." },
+  "kindFile": "File",
+  "@kindFile": { "description": "The tag of a result that is a file." },
+
+  "trayOpen": "Open Quicklaunch",
+  "@trayOpen": { "description": "The tray menu item that shows the panel." },
+  "trayTooltip": "Quicklaunch",
+  "@trayTooltip": { "description": "The tooltip of the tray icon. The app's name, which is not translated." }
+}

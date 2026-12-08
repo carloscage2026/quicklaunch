@@ -1,22 +1,270 @@
 // Package panel is the search panel that the global hotkey shows over every
-// app.
+// app: a search field, the results of what it holds, and a footer with the
+// keys.
 package panel
 
 import (
+	"context"
+	"log/slog"
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/carloscage2026/quicklaunch/internal/search"
+	"github.com/carloscage2026/quicklaunch/internal/views/theme"
+	"github.com/carloscage2026/quicklaunch/locales"
 )
+
+// Deps are what the panel needs from the rest of the app.
+type Deps struct {
+	// Search returns the results of a query, best first. It runs on a
+	// goroutine of its own and must stop soon once ctx is done.
+	Search func(ctx context.Context, query string) ([]search.Result, error)
+	// Open runs a result's default action: it launches an app, or opens a
+	// file or a folder.
+	Open func(r search.Result) error
+	// Hide hides the panel.
+	Hide func()
+	// Icon returns a result's icon, nil for none. It runs on the main
+	// thread as rows show, and should keep what it drew.
+	Icon func(r search.Result) *ui.Bitmap
+}
+
+// Panel is the state of the search panel, in signals the view follows. Its
+// methods run on the main thread.
+type Panel struct {
+	deps Deps
+	// Query is what the search field holds.
+	Query *ui.Signal[string]
+	// Hotkey is the global shortcut that shows the panel, as an
+	// accelerator ("Alt+Shift+Space"), for the footer.
+	Hotkey *ui.Signal[string]
+	// Loading is set while the installed apps are listed the first time.
+	Loading *ui.Signal[bool]
+
+	// gen changes when what the results come from does, as when the apps
+	// are listed again: the results are searched again.
+	gen    *ui.Signal[int]
+	chosen *ui.Signal[string] // the ID of the result Enter opens
+
+	// Made by View.
+	results *ui.Async[[]search.Result]
+	input   ui.Element
+	list    *ui.ListElement[search.Result, string]
+}
+
+// New returns the panel's state, with an empty query.
+func New(deps Deps) *Panel {
+	return &Panel{
+		deps:    deps,
+		Query:   ui.NewSignal(""),
+		Hotkey:  ui.NewSignal(""),
+		Loading: ui.NewSignal(false),
+		gen:     ui.NewSignal(0),
+		chosen:  ui.NewSignal(""),
+	}
+}
+
+// Refresh searches the query again, as when the apps or the files the
+// results come from changed.
+func (p *Panel) Refresh() { p.gen.Update(func(n int) int { return n + 1 }) }
+
+// Reset empties the search field and gives it the keyboard, as the panel
+// shows.
+func (p *Panel) Reset() {
+	p.Query.Set("")
+	p.input.Focus()
+}
+
+var searchIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>`))
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(24))
-	title = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
-	hint  = s.TextColor(s.Palette.TextMuted)
+	searchRow = s.Of(s.Direction(s.Horizontal), s.Padding(16, 18), s.Gap(12), s.Align(s.Center))
+	glass     = s.Of(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
+	field     = s.Of(s.Grow(1), s.FontSize(22), s.Background(s.Transparent), s.BorderColor(s.Transparent),
+		s.Focused(s.BorderColor(s.Transparent)))
+	resultsBox = s.Of(s.Grow(1), s.Height(0))
+	list       = s.Of(s.Grow(1), s.Padding(6), s.Background(s.Transparent))
+	empty      = s.Of(s.Position(s.Absolute), s.Top(6), s.Left(6), s.Padding(16), s.TextColor(s.Palette.TextMuted))
+	footer     = s.Of(s.Direction(s.Horizontal), s.Padding(8, 16), s.Gap(16))
+	names      = s.Of(s.Grow(1), s.Gap(1))
+	name       = s.SingleLine(true)
+	detail     = s.Of(s.FontSize(11), s.SingleLine(true), s.Opacity(0.75))
+	rowBox     = s.Of(s.Padding(0), s.Background(s.Transparent))
 )
 
-// View is the panel's content. It runs once, as the panel opens.
-func View() {
-	ui.Column().Style(page).Children(func() {
-		ui.Text("Quicklaunch").Style(title)
-		ui.Text("Search arrives in a later version.").Style(hint)
+// View makes the panel's content. It runs once, as the panel is made.
+func (p *Panel) View() {
+	c := ui.Current()
+	type key struct {
+		query string
+		gen   int
+	}
+	p.results = ui.NewAsync(func() key { return key{p.Query.Get(), p.gen.Get()} },
+		func(ctx context.Context, k key) ([]search.Result, error) {
+			rs, err := p.deps.Search(ctx, k.query)
+			if err != nil && ctx.Err() == nil {
+				// The query is the user's: it stays out of the log.
+				slog.Warn("search failed", "err", err)
+				return nil, nil
+			}
+			return rs, err
+		})
+	results := func() []search.Result { return p.results.Get() }
+	p.followResults(results)
+
+	vibrant := c.Vibrancy()
+	c.Root().Style(s.Dynamic(func() s.Attr {
+		if vibrant.Get() {
+			return s.Background(s.Transparent) // the material shows through
+		}
+		return s.Attr{}
+	}))
+	ui.Shortcut(0, ui.KeyEscape, p.escape)
+	ui.Shortcut(0, ui.KeyDown, func() { p.move(1) })
+	ui.Shortcut(0, ui.KeyUp, func() { p.move(-1) })
+	ui.Shortcut(0, ui.KeyEnter, p.open)
+
+	ui.Column().Style(theme.Fill).Children(func() {
+		ui.Row().Style(searchRow).Children(func() {
+			ui.Icon(searchIcon).Style(glass)
+			// The field takes Enter while it has the keyboard, before the
+			// window's shortcut.
+			p.input = ui.TextInput(p.Query).Placeholder(locales.PanelPlaceholder).OnSubmit(p.open).
+				Label(locales.PanelSearchLabel).Style(field)
+		})
+		ui.Divider()
+		ui.Box().Style(resultsBox).Children(func() {
+			p.list = ui.List(results, func(r search.Result) string { return r.ID }, p.row).
+				Select(p.chosen).RowLabel(func(r search.Result) string { return r.Title }).
+				RowStyle(rowBox).OnActivate(func(search.Result) { p.open() }).
+				Label(locales.PanelResultsLabel).Style(list)
+			ui.Show(func() bool { return len(results()) == 0 }, func() {
+				ui.Text(p.emptyText).Style(empty)
+			})
+		})
+		ui.Divider()
+		ui.Row().Style(footer).Children(func() {
+			ui.Text(func() string { return locales.PanelHintToggle(Keys(p.Hotkey.Get())) }).Style(theme.Hint, s.Grow(1))
+			ui.Text(locales.PanelHintKeys).Style(theme.Hint)
+		})
 	})
+}
+
+// followResults chooses the first result as the query changes, and keeps
+// the choice while the results of the same query change under it.
+func (p *Panel) followResults(results func() []search.Result) {
+	lastQuery := ""
+	ui.WatchFunc(results, func(rs, _ []search.Result) {
+		query := p.Query.Peek()
+		keep := query == lastQuery && slices.ContainsFunc(rs, func(r search.Result) bool { return r.ID == p.chosen.Peek() })
+		lastQuery = query
+		switch {
+		case keep:
+		case len(rs) > 0:
+			p.chosen.Set(rs[0].ID)
+		default:
+			p.chosen.Set("")
+		}
+	}, slices.Equal)
+}
+
+// emptyText says why there are no results.
+func (p *Panel) emptyText() string {
+	switch {
+	case p.Query.Get() == "":
+		return locales.PanelTypeToSearch()
+	case p.Loading.Get():
+		return locales.PanelFindingApps()
+	}
+	return locales.PanelNoResults()
+}
+
+// row shows a result: its icon, its title, where it is, and its kind.
+func (p *Panel) row(r search.Result, lr ui.ListRow) {
+	ui.Row().Style(s.Dynamic(func() s.Attr {
+		if lr.Selected() {
+			return theme.RowChosen
+		}
+		return theme.Row
+	})).Children(func() {
+		if bitmap := p.deps.Icon(r); bitmap != nil {
+			ui.Image(bitmap).Style(theme.Icon)
+		} else {
+			ui.Avatar(r.Title, nil).Style(theme.Icon) // its initial
+		}
+		ui.Column().Style(names).Children(func() {
+			ui.Text(r.Title).Style(name)
+			if r.Detail != "" {
+				ui.Text(r.Detail).Style(detail)
+			}
+		})
+		ui.Text(KindLabel(r.Kind)).Style(theme.Tag)
+	})
+}
+
+// KindLabel names a kind of result in the app's language.
+func KindLabel(k search.Kind) string {
+	switch k {
+	case search.KindApp:
+		return locales.KindApp()
+	case search.KindFolder:
+		return locales.KindFolder()
+	case search.KindFile:
+		return locales.KindFile()
+	}
+	return ""
+}
+
+// Keys writes an accelerator as the platform's menus do: "⌥⇧Space" on a
+// Mac, "Alt+Shift+Space" elsewhere.
+func Keys(accelerator string) string {
+	k, err := ui.ParseKeyShortcut(accelerator)
+	if err != nil || k.IsZero() {
+		return accelerator
+	}
+	return k.String()
+}
+
+// chosenIndex returns the index of the chosen result, -1 for none.
+func (p *Panel) chosenIndex(rs []search.Result) int {
+	id := p.chosen.Peek()
+	return slices.IndexFunc(rs, func(r search.Result) bool { return r.ID == id })
+}
+
+// move chooses the result by rows from the chosen one.
+func (p *Panel) move(by int) {
+	rs := p.results.Peek()
+	if len(rs) == 0 {
+		return
+	}
+	i := max(0, min(p.chosenIndex(rs)+by, len(rs)-1))
+	p.chosen.Set(rs[i].ID)
+	p.list.ScrollTo(i, 0)
+}
+
+// open runs the chosen result's default action. It hides the panel first,
+// which gives the keyboard back to the app the user was in before the
+// opened one takes it.
+func (p *Panel) open() {
+	rs := p.results.Peek()
+	i := p.chosenIndex(rs)
+	if i < 0 {
+		return
+	}
+	r := rs[i]
+	p.deps.Hide()
+	if err := p.deps.Open(r); err != nil {
+		slog.Warn("open failed", "kind", r.Kind, "err", err)
+	}
+}
+
+// escape empties the query, or hides the panel when it is empty.
+func (p *Panel) escape() {
+	if p.Query.Peek() != "" {
+		p.Query.Set("")
+		return
+	}
+	p.deps.Hide()
 }
