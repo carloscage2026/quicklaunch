@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet (macOS, Windows, Linux)
+        run: |
+          GOOS=darwin go vet ./...
+          GOOS=windows go vet ./...
+          GOOS=linux go vet ./...
+      - name: mygo vet
+        run: go tool mygo vet .
+      - name: staticcheck
+        run: go tool staticcheck ./...
+      - name: go mod tidy
+        run: go mod tidy -diff
+      - name: actionlint
+        run: go tool actionlint
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build every platform
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          GOOS=darwin go build ./...
+          GOOS=windows go build ./...
+          GOOS=linux go build ./...
+      - name: go test
+        run: go test ./...
+
+  commits:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Pull request title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: go run ./tools/commitlint -ci -message "$PR_TITLE"
+      - name: Pull request commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: go run ./tools/commitlint -range "$BASE..$HEAD"
+      - name: Pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          # A new branch, or a force push whose old head is gone, checks
+          # every commit reachable from the new head (40 zeros).
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BEFORE=0000000000000000000000000000000000000000
+          fi
+          go run ./tools/commitlint -range "$BEFORE..$AFTER"

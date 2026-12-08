@@ -1,0 +1,8 @@
+# Text files keep LF line endings in every checkout, Windows' included, so
+# gofmt, golden files and the scripts see the same bytes everywhere.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
+*.bin binary

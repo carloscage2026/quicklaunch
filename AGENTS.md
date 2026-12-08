@@ -45,6 +45,7 @@ quicklaunch/
 │   └── views/          界面：panel（搜索面板）
 ├── tools/              开发工具：commitlint（提交信息校验），共享代码在 tools/internal
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
+├── .github/            CI 工作流和 PR 模板
 └── .agents/skills/     MyGo 的 agent 技能，由 mygo init / install-skills 生成，不手改
 ```
 
@@ -58,6 +59,7 @@ go tool mygo dev -lang zh-Hans       # 用简体中文运行开发版
 go test ./...                        # 全部测试
 go tool mygo vet .                   # go vet 加原生 UI 规则检查，覆盖整个模块
 go tool staticcheck ./...            # 静态检查
+go tool actionlint                   # 检查 .github/workflows 下的工作流
 go tool mygo build                   # 打包当前平台，输出到 build/<os>-<arch>/
 go tool mygo build -platform darwin/arm64,windows/amd64   # 交叉打包
 ```
@@ -166,3 +168,16 @@ git config core.hooksPath .githooks
 go run ./tools/commitlint -message "feat(search): add pinyin initials matching"
 go run ./tools/commitlint -range origin/main..HEAD   # 推送前检查分支上的提交，按 CI 的规则
 ```
+
+## 分支与 PR
+
+- `main` 受保护：只能通过 PR 合并，CI 全部通过才能合并，只允许 squash merge。PR 标题就是 squash 后的提交信息，所以它也要符合「提交规范」，CI 会检查。
+- 分支名用 `<type>/<简短描述>`，例如 `feat/pinyin-initials`、`fix/junction-loop`。
+- 一个 PR 只做一件事。重构和行为变更分开提交、分开 PR。
+- PR 描述按 `.github/pull_request_template.md` 填写：为什么改、改了什么、怎么验证的。没有在 macOS 或 Windows 上验证的，要写明。
+- 合并前用 `git rebase -i --autosquash origin/main` 压掉 `fixup!` 提交；分支落后时用 rebase 跟上 `main`，不要把 `main` merge 进分支。
+- CI（`.github/workflows/ci.yml`）检查：
+  - **Lint**：`gofmt`、三个平台的 `go vet`、`go tool mygo vet .`、`staticcheck`、`go mod tidy -diff`、`actionlint`。
+  - **Test**：macOS、Windows、Linux 上的 `go test ./...`，Linux 上再交叉编译三个平台。
+  - **Commit messages**：PR 标题和 PR 里的每一条提交；推送到 `main` 时检查推送的提交。
+- 工作流的权限默认只有 `contents: read`。PR 标题等用户可控的内容只通过环境变量传给脚本，不直接写进 `run:`，防止脚本注入。
