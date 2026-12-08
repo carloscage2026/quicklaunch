@@ -1,0 +1,25 @@
+# Builds: packaged apps, and the development app of `go tool mygo dev`.
+/build/
+/.mygo/
+mygo_windows_*.syso
+
+# Test and profiling output.
+*.test
+*.out
+*.prof
+
+# Secrets never go into the repository: the key that signs updates, and
+# code signing certificates. See docs/signing.md.
+*.key
+mygo-update.*
+*.p12
+*.pfx
+*.cer
+*.keychain-db
+
+# Editors and systems.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

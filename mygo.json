@@ -1,0 +1,21 @@
+{
+  "name": "Quicklaunch",
+  "slug": "quicklaunch",
+  "identifier": "io.github.carloscage2026.quicklaunch",
+  "version": "0.1.0",
+  "copyright": "© 2026 carloscage2026",
+  "license": "MIT",
+  "out": "build",
+  "macos": {
+    "minimumSystemVersion": "12.0",
+    "infoPlist": {
+      "LSUIElement": true,
+      "LSApplicationCategoryType": "public.app-category.productivity"
+    }
+  },
+  "linux": {
+    "webview": false,
+    "comment": "Find and open apps, files and folders from the keyboard",
+    "categories": ["Utility"]
+  }
+}
