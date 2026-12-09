@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/carloscage2026/quicklaunch/internal/actions"
+	"github.com/carloscage2026/quicklaunch/internal/history"
 	"github.com/carloscage2026/quicklaunch/internal/hotkey"
 	"github.com/carloscage2026/quicklaunch/internal/index"
 	"github.com/carloscage2026/quicklaunch/internal/permissions"
@@ -47,6 +48,7 @@ type App struct {
 	shell    system.Shell
 	actions  actions.Runner
 	settings *settings.Store
+	history  *history.Store
 
 	apps   *apps.Provider
 	index  *index.Index
@@ -105,6 +107,9 @@ func New() (*App, error) {
 		return nil, err
 	}
 	a.actions.TerminalApp = a.settings.Get().TerminalApp
+	if a.history, err = history.Open(filepath.Join(data, "history.json"), time.Now); err != nil {
+		return nil, err
+	}
 	mygo.App.OnLocaleChanged(func(string) { a.localeChanged() })
 
 	mygo.App.OnSecondInstance(func([]string, string) { a.ShowPanel() })
@@ -120,6 +125,7 @@ func New() (*App, error) {
 		if a.index != nil {
 			a.index.Close() // writes the snapshot
 		}
+		a.history.Close() // writes what changed
 	})
 	return a, nil
 }
@@ -142,17 +148,24 @@ func (a *App) Ready() {
 		SaveEvery:    5 * time.Minute,
 		Reconcile:    6 * time.Hour,
 	})
-	a.engine = search.NewEngine(search.DefaultLimit, a.apps, files.New(a.index, a.home))
+	// The history first: what the user opened shows even where the file
+	// index keeps only its best matches, and a result found twice keeps
+	// the first provider's form (an app stays an app).
+	a.engine = search.NewEngine(search.DefaultLimit, a.history, a.apps, files.New(a.index, a.home))
+	a.engine.SetUsage(a.history)
+	a.engine.SetEmpty(a.suggestions)
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)
 	a.panel = panel.New(panel.Deps{
-		Search:       a.engine.Search,
-		Open:         a.actions.Open,
-		Act:          a.act,
-		Changed:      a.index.Hint,
-		Hide:         a.HidePanel,
-		OpenSettings: a.OpenSettings,
-		Icon:         a.icons.For,
-		GOOS:         runtime.GOOS,
+		Search:         a.engine.Search,
+		Open:           a.actions.Open,
+		Act:            a.act,
+		Changed:        a.index.Hint,
+		Used:           a.history.Used,
+		ToggleFavorite: a.history.ToggleFavorite,
+		Hide:           a.HidePanel,
+		OpenSettings:   a.OpenSettings,
+		Icon:           a.icons.For,
+		GOOS:           runtime.GOOS,
 	})
 	a.panelWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "Quicklaunch",
@@ -182,6 +195,14 @@ func (a *App) Ready() {
 	a.hotkey = hotkey.New(mygo.GlobalShortcut, a.TogglePanel)
 	a.registerHotkey()
 	a.settings.OnChange(a.settingsChanged)
+	// The panel and the settings change the history on the main thread,
+	// where this runs.
+	a.history.OnChange(func() {
+		a.panel.Refresh()
+		if a.prefs != nil {
+			a.prefs.RefreshHistory()
+		}
+	})
 
 	if err := a.setUpTray(); err != nil {
 		slog.Error("no tray icon", "err", err)
@@ -194,6 +215,13 @@ func (a *App) Ready() {
 	if !mygo.App.WasOpenedAtLogin() {
 		a.ShowPanel() // started by the user: show what it does
 	}
+}
+
+// suggestions are what the panel shows while the query is empty: the
+// favorites, then the results opened last.
+func (a *App) suggestions() []search.Result {
+	fav := a.history.Favorites()
+	return append(fav, a.history.Recent(max(0, search.DefaultLimit-len(fav)))...)
 }
 
 // registerHotkey registers the hotkey the user chose, or the platform's
@@ -259,6 +287,7 @@ func (a *App) OpenSettings() {
 			Languages:      mygo.App.Languages(),
 			PickFolder:     a.pickFolder,
 			Rebuild:        a.index.Rebuild,
+			History:        a.history,
 			GOOS:           runtime.GOOS,
 		})
 		a.prefs.DefaultRoots.Set(a.roots)

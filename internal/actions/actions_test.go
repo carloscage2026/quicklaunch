@@ -41,7 +41,7 @@ func TestOpen(t *testing.T) {
 }
 
 func TestFor(t *testing.T) {
-	all := []ID{Open, Reveal, CopyPath, Terminal, Trash}
+	all := []ID{Open, Reveal, CopyPath, Terminal, Favorite, Trash}
 	for _, tc := range []struct {
 		r    search.Result
 		goos string
@@ -49,8 +49,8 @@ func TestFor(t *testing.T) {
 	}{
 		{search.Result{Kind: search.KindFile, Path: "/a.txt"}, "darwin", all},
 		{search.Result{Kind: search.KindFolder, Path: `C:\Data`}, "windows", all},
-		{search.Result{Kind: search.KindApp, Path: "/Applications/Safari.app"}, "darwin", []ID{Open, Reveal, CopyPath}},
-		{search.Result{Kind: search.KindApp, Path: `shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`}, "windows", []ID{Open}},
+		{search.Result{Kind: search.KindApp, Path: "/Applications/Safari.app"}, "darwin", []ID{Open, Reveal, CopyPath, Favorite}},
+		{search.Result{Kind: search.KindApp, Path: `shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`}, "windows", []ID{Open, Favorite}},
 		{search.Result{Kind: search.KindFile}, "darwin", nil},
 		{search.Result{}, "darwin", nil},
 	} {

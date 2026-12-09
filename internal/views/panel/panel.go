@@ -31,6 +31,11 @@ type Deps struct {
 	// Changed, when set, is told the path of a file the panel moved to the
 	// trash, for the index to drop it.
 	Changed func(path string)
+	// Used, when set, is told of each result the user opened or acted on,
+	// to rank it higher the next times; ToggleFavorite keeps a result as
+	// a favorite, or takes it out, and reports which.
+	Used           func(r search.Result)
+	ToggleFavorite func(r search.Result) bool
 	// Hide hides the panel.
 	Hide func()
 	// OpenSettings opens the settings window.
@@ -163,6 +168,7 @@ func (p *Panel) View() {
 	ui.Shortcut(theme.Primary|ui.Shift, ui.KeyC, func() { p.runAction(actions.CopyPath) })
 	ui.Shortcut(theme.Primary, ui.KeyK, p.toggleMenu)
 	ui.Shortcut(theme.Primary, ui.KeyComma, p.openSettings)
+	ui.Shortcut(theme.Primary, ui.KeyD, func() { p.runAction(actions.Favorite) })
 
 	ui.Column().Style(theme.Fill).Children(func() {
 		ui.Row().Style(searchRow).Children(func() {
@@ -211,6 +217,8 @@ func (p *Panel) textKey(k ui.TextKey) bool {
 		p.toggleMenu()
 	case k.Key == ui.KeyComma && k.Mods == theme.Primary:
 		p.openSettings()
+	case k.Key == ui.KeyD && k.Mods == theme.Primary:
+		p.runAction(actions.Favorite)
 	case (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && k.Mods == 0:
 		by := 1
 		if k.Key == ui.KeyUp {
@@ -275,9 +283,14 @@ func (p *Panel) row(r search.Result, lr ui.ListRow) {
 				ui.Text(r.Detail).Style(detail).TruncateMiddle()
 			}
 		})
+		if r.Favorite {
+			ui.Icon(starIcon).Label(locales.PanelFavorite).Style(theme.Tag)
+		}
 		ui.Text(KindLabel(r.Kind)).Style(theme.Tag)
 	})
 }
+
+var starIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6-4.4-4.2 6-.9z"/></svg>`))
 
 // KindLabel names a kind of result in the app's language.
 func KindLabel(k search.Kind) string {
@@ -365,7 +378,16 @@ func (p *Panel) open() {
 	r := rs[i]
 	p.deps.Hide()
 	if err := p.deps.Open(r); err != nil {
-		slog.Warn("open failed", "kind", r.Kind, "err", err)
+		slog.Warn("open failed", "kind", r.Kind, "err", actions.Redact(err, r.Path))
+		return
+	}
+	p.used(r)
+}
+
+// used tells the history that the user acted on r.
+func (p *Panel) used(r search.Result) {
+	if p.deps.Used != nil {
+		p.deps.Used(r)
 	}
 }
 

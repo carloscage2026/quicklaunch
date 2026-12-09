@@ -60,6 +60,10 @@
   "@kindFile": {
     "description": "The tag of a result that is a file."
   },
+  "panelFavorite": "Favorite",
+  "@panelFavorite": {
+    "description": "The accessible name of the star beside a result the user keeps among the favorites."
+  },
   "panelActionsLabel": "Actions",
   "@panelActionsLabel": {
     "description": "The accessible name of the menu of what can be done with the chosen result."
@@ -85,6 +89,14 @@
   "actionTerminal": "Open in Terminal",
   "@actionTerminal": {
     "description": "Action: open a terminal in the folder, or in the folder of the file."
+  },
+  "actionFavoriteAdd": "Add to Favorites",
+  "@actionFavoriteAdd": {
+    "description": "Action: keep the result among the favorites, which show while the query is empty."
+  },
+  "actionFavoriteRemove": "Remove from Favorites",
+  "@actionFavoriteRemove": {
+    "description": "Action: take the result out of the favorites."
   },
   "actionTrash": "{os, select, windows {Move to Recycle Bin} other {Move to Trash}}",
   "@actionTrash": {
@@ -132,6 +144,18 @@
       }
     }
   },
+  "toastFavoriteAdded": "Added to Favorites",
+  "@toastFavoriteAdded": {
+    "description": "A short message once a result is among the favorites."
+  },
+  "toastFavoriteRemoved": "Removed from Favorites",
+  "@toastFavoriteRemoved": {
+    "description": "A short message once a result is no longer among the favorites."
+  },
+  "toastHistoryCleared": "History cleared",
+  "@toastHistoryCleared": {
+    "description": "A short message once the results opened lately are forgotten."
+  },
   "toastActionFailed": "That didn't work: {reason}",
   "@toastActionFailed": {
     "description": "A short message when an action failed, with the system's reason.",
@@ -165,6 +189,10 @@
   "settingsSearch": "Search",
   "@settingsSearch": {
     "description": "The page of what the file index covers."
+  },
+  "settingsHistory": "Favorites & History",
+  "@settingsHistory": {
+    "description": "The page of the favorites and the results opened lately."
   },
   "settingsHotkey": "Hotkey",
   "@settingsHotkey": {
@@ -255,6 +283,38 @@
   "settingsRebuild": "Rebuild Index",
   "@settingsRebuild": {
     "description": "The button that scans every location again."
+  },
+  "settingsFavorites": "Favorites",
+  "@settingsFavorites": {
+    "description": "The heading of the favorites."
+  },
+  "settingsNoFavorites": "No favorites yet. Press {keys} on a result in the panel to add it.",
+  "@settingsNoFavorites": {
+    "description": "In place of the favorites while there are none.",
+    "placeholders": {
+      "keys": {
+        "type": "String",
+        "example": "⌘D"
+      }
+    }
+  },
+  "settingsRecent": "Recently opened",
+  "@settingsRecent": {
+    "description": "The heading of what the panel remembers of the results opened lately."
+  },
+  "settingsHistoryCount": "{count, plural, =0 {Nothing opened lately is remembered.} one {# result opened lately is remembered to rank it higher.} other {# results opened lately are remembered to rank them higher.}}",
+  "@settingsHistoryCount": {
+    "description": "How many results the panel remembers, which it ranks first.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "42"
+      }
+    }
+  },
+  "settingsClearHistory": "Clear History",
+  "@settingsClearHistory": {
+    "description": "The button that forgets the results opened lately, keeping the favorites."
   },
   "trayOpenSettings": "Settings…",
   "@trayOpenSettings": {

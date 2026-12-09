@@ -23,9 +23,15 @@ var (
 )
 
 // ActionLabel names an action in the app's language, as goos names the
-// file manager and the trash.
-func ActionLabel(id actions.ID, goos string) string {
+// file manager and the trash. favorite says the result is a favorite
+// already, which the Favorite action takes out.
+func ActionLabel(id actions.ID, goos string, favorite bool) string {
 	switch id {
+	case actions.Favorite:
+		if favorite {
+			return locales.ActionFavoriteRemove()
+		}
+		return locales.ActionFavoriteAdd()
 	case actions.Open:
 		return locales.ActionOpen()
 	case actions.Reveal:
@@ -63,13 +69,19 @@ func (p *Panel) actionsMenu() {
 						return s.Of(menuRow, menuRowDanger)
 					}
 					return menuRow
-				})).Role(ui.RoleMenuItem).Label(func() string { return ActionLabel(id, p.deps.GOOS) }).
+				})).Role(ui.RoleMenuItem).Label(func() string { return p.actionLabel(id) }).
 					OnClick(func() { p.runAction(id) }).Children(func() {
-					ui.Text(func() string { return ActionLabel(id, p.deps.GOOS) }).Style(s.SingleLine(true))
+					ui.Text(func() string { return p.actionLabel(id) }).Style(s.SingleLine(true))
 				})
 			})
 		})
 	})
+}
+
+// actionLabel names an action of the chosen result.
+func (p *Panel) actionLabel(id actions.ID) string {
+	r, _ := p.chosenResult()
+	return ActionLabel(id, p.deps.GOOS, r.Favorite)
 }
 
 // toggleMenu opens the actions menu of the chosen result, or closes it.
@@ -117,18 +129,37 @@ func (p *Panel) runAction(id actions.ID) {
 				return
 			}
 			c.Toast(locales.ToastCopied())
+			p.used(r)
 		})
 	case actions.Trash:
 		p.trashTarget.Set(r)
 		p.trashOpen.Set(true) // the alert asks first
+	case actions.Favorite:
+		p.toggleFavorite(r)
 	default:
 		// Reveal and Terminal take the user to another app: the panel
 		// hides first, giving the keyboard back to the app they were in.
 		p.deps.Hide()
 		if err := p.deps.Act(id, r); err != nil {
 			p.failed(id, r, err)
+			return
 		}
+		p.used(r)
 	}
+}
+
+// toggleFavorite keeps r among the favorites, or takes it out, and
+// searches again, which shows it so.
+func (p *Panel) toggleFavorite(r search.Result) {
+	if p.deps.ToggleFavorite == nil {
+		return
+	}
+	if p.deps.ToggleFavorite(r) {
+		p.ctx.Toast(locales.ToastFavoriteAdded())
+	} else {
+		p.ctx.Toast(locales.ToastFavoriteRemoved())
+	}
+	p.Refresh()
 }
 
 // trash moves the result the alert asked about to the trash.

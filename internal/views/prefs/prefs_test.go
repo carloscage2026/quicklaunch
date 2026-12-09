@@ -9,8 +9,22 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
 )
+
+// fakeHistory keeps favorites and a count.
+type fakeHistory struct {
+	favorites []search.Result
+	count     int
+}
+
+func (h *fakeHistory) Favorites() []search.Result { return slices.Clone(h.favorites) }
+func (h *fakeHistory) RemoveFavorite(id string) {
+	h.favorites = slices.DeleteFunc(h.favorites, func(r search.Result) bool { return r.ID == id })
+}
+func (h *fakeHistory) Count() int { return h.count }
+func (h *fakeHistory) Clear()     { h.count = 0 }
 
 // fakeHotkey registers shortcuts unless another app holds them.
 type fakeHotkey struct {
@@ -47,6 +61,7 @@ type fixture struct {
 	picked  string // what the folder dialog answers
 	rebuilt int
 	told    []string
+	history *fakeHistory
 }
 
 func newFixture(t *testing.T, goos string) *fixture {
@@ -55,7 +70,8 @@ func newFixture(t *testing.T, goos string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, store: store, hotkey: &fakeHotkey{current: "Alt+Shift+Space", taken: map[string]bool{}}}
+	f := &fixture{t: t, store: store, hotkey: &fakeHotkey{current: "Alt+Shift+Space", taken: map[string]bool{}},
+		history: &fakeHistory{count: 3, favorites: []search.Result{{ID: "app:safari", Title: "Safari", Detail: "Applications"}}}}
 	f.p = New(Deps{
 		Settings:       store,
 		Hotkey:         f.hotkey,
@@ -67,6 +83,7 @@ func newFixture(t *testing.T, goos string) *fixture {
 		Languages:      []string{"en", "zh-Hans"},
 		PickFolder:     func(done func(string)) { done(f.picked) },
 		Rebuild:        func() { f.rebuilt++ },
+		History:        f.history,
 		GOOS:           goos,
 	})
 	f.p.DefaultRoots.Set([]string{"/Users/ada", "/Volumes/External"})
@@ -246,9 +263,31 @@ func TestExcludedHiddenAndRebuild(t *testing.T) {
 	}
 }
 
+func TestHistoryPage(t *testing.T) {
+	f := newFixture(t, "darwin")
+	if err := f.tt.Click("Favorites & History"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Safari") || !f.tt.HasText("3 results opened lately") {
+		t.Errorf("texts %q", f.tt.Texts())
+	}
+	if err := f.tt.Click("Remove Safari"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.history.favorites) != 0 || !f.tt.HasText("No favorites yet") {
+		t.Errorf("after removing: favorites %v, texts %q", f.history.favorites, f.tt.Texts())
+	}
+	if err := f.tt.Click("Clear History"); err != nil {
+		t.Fatal(err)
+	}
+	if f.history.count != 0 || !f.tt.HasText("Nothing opened lately") || !f.tt.HasExactText("History cleared") {
+		t.Errorf("after clearing: count %d, texts %q", f.history.count, f.tt.Texts())
+	}
+}
+
 func TestEveryControlHasAName(t *testing.T) {
 	f := newFixture(t, "darwin")
-	for _, page := range []string{"General", "Search"} {
+	for _, page := range []string{"General", "Search", "Favorites & History"} {
 		if err := f.tt.Click(page); err != nil {
 			t.Fatal(err)
 		}

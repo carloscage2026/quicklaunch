@@ -32,6 +32,9 @@ type fixture struct {
 	changed  []string
 	actErr   error
 	settings int // times the settings were opened
+	// used records the results acted on, and favorites the IDs kept.
+	used      []string
+	favorites map[string]bool
 }
 
 // request is a search the panel runs, waiting for its answer.
@@ -62,7 +65,7 @@ func filter(q string) []search.Result {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, searches: make(chan request, 16)}
+	f := &fixture{t: t, searches: make(chan request, 16), favorites: map[string]bool{}}
 	f.p = New(Deps{
 		Search: func(ctx context.Context, q string) ([]search.Result, error) {
 			req := request{query: q, reply: make(chan []search.Result, 1)}
@@ -79,7 +82,12 @@ func newFixture(t *testing.T) *fixture {
 			f.acted = append(f.acted, string(id)+" "+r.ID)
 			return f.actErr
 		},
-		Changed:      func(path string) { f.changed = append(f.changed, path) },
+		Changed: func(path string) { f.changed = append(f.changed, path) },
+		Used:    func(r search.Result) { f.used = append(f.used, r.ID) },
+		ToggleFavorite: func(r search.Result) bool {
+			f.favorites[r.ID] = !f.favorites[r.ID]
+			return f.favorites[r.ID]
+		},
 		Hide:         func() { f.hidden++ },
 		OpenSettings: func() { f.settings++ },
 		Icon:         func(search.Result) *ui.Bitmap { return nil },
@@ -157,6 +165,9 @@ func TestPanelFiltersAndOpens(t *testing.T) {
 	f.tt.Key(0, ui.KeyEnter)
 	if !slices.Equal(f.opened, []string{"app:slack"}) || f.hidden != 1 {
 		t.Errorf("opened %q, hidden %d times", f.opened, f.hidden)
+	}
+	if !slices.Equal(f.used, []string{"app:slack"}) {
+		t.Errorf("used %q, want the opened app", f.used)
 	}
 	if u := f.tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read once, outside any binding, at %v", u)
@@ -278,7 +289,7 @@ func TestActionsMenu(t *testing.T) {
 	f := newFixture(t)
 	f.typeQuery("spec")
 	f.tt.Key(0, ui.KeyTab)
-	want := []string{"Open", "Show in Finder", "Copy Path", "Open in Terminal", "Move to Trash"}
+	want := []string{"Open", "Show in Finder", "Copy Path", "Open in Terminal", "Add to Favorites", "Move to Trash"}
 	if got := menuItems(f.tt); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
@@ -292,6 +303,9 @@ func TestActionsMenu(t *testing.T) {
 	if !slices.Equal(f.acted, []string{"terminal path:/docs/spec.md"}) || f.hidden != 1 {
 		t.Errorf("acted %q, hidden %d times; want the terminal, the panel hidden", f.acted, f.hidden)
 	}
+	if !slices.Equal(f.used, []string{"path:/docs/spec.md"}) {
+		t.Errorf("used %q", f.used)
+	}
 	if got := menuItems(f.tt); len(got) != 0 {
 		t.Errorf("the menu stayed open: %q", got)
 	}
@@ -304,7 +318,7 @@ func TestActionsMenuOfAnApp(t *testing.T) {
 	f := newFixture(t)
 	f.typeQuery("safari")
 	f.tt.Key(theme.Primary, ui.KeyK)
-	if got, want := menuItems(f.tt), []string{"Open", "Show in Finder", "Copy Path"}; !slices.Equal(got, want) {
+	if got, want := menuItems(f.tt), []string{"Open", "Show in Finder", "Copy Path", "Add to Favorites"}; !slices.Equal(got, want) {
 		t.Errorf("menu of an app %q, want %q", got, want)
 	}
 	if err := f.tt.Click("Show in Finder"); err != nil {
@@ -413,6 +427,55 @@ func TestActionFailure(t *testing.T) {
 	}
 }
 
+func TestFavorite(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("spec")
+	f.tt.Key(theme.Primary, ui.KeyD)
+	f.settle("spec") // the panel searches again, showing the favorite
+	if !f.favorites["path:/docs/spec.md"] || !f.tt.HasExactText("Added to Favorites") {
+		t.Errorf("favorites %v, texts %q", f.favorites, f.tt.Texts())
+	}
+	f.tt.Key(0, ui.KeyTab)
+	if got := menuItems(f.tt); !slices.Contains(got, "Add to Favorites") {
+		t.Errorf("menu %q", got)
+	}
+	f.tt.Key(0, ui.KeyEscape)
+	f.tt.Key(theme.Primary, ui.KeyD)
+	f.settle("spec")
+	if f.favorites["path:/docs/spec.md"] || !f.tt.HasExactText("Removed from Favorites") {
+		t.Errorf("favorites %v, texts %q", f.favorites, f.tt.Texts())
+	}
+}
+
+func TestFavoriteStar(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("safari")
+	if f.tt.HasExactText("Favorite") {
+		t.Error("a result that is no favorite shows the star")
+	}
+	// The search marks favorites: a result found so shows the star, and
+	// the actions menu offers to take it out.
+	if err := f.tt.Focus("Search"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Type("x")
+	req := <-f.searches
+	fav := testResults[0]
+	fav.Favorite = true
+	req.reply <- []search.Result{fav}
+	for !f.tt.FrameRequested() {
+		runtime.Gosched()
+	}
+	f.tt.Frame()
+	if !f.tt.HasExactText("Favorite") {
+		t.Errorf("texts %q, want the star", f.tt.Texts())
+	}
+	f.tt.Key(0, ui.KeyTab)
+	if got := menuItems(f.tt); !slices.Contains(got, "Remove from Favorites") {
+		t.Errorf("menu of a favorite %q", got)
+	}
+}
+
 func TestOpenSettingsShortcut(t *testing.T) {
 	f := newFixture(t)
 	f.tt.Key(theme.Primary, ui.KeyComma)
@@ -430,10 +493,10 @@ func TestActionsInChinese(t *testing.T) {
 	f.tt.Type("spec")
 	f.settle("spec")
 	f.tt.Key(0, ui.KeyTab)
-	if got, want := menuItems(f.tt), []string{"打开", "在访达中显示", "复制路径", "在终端中打开", "移到废纸篓"}; !slices.Equal(got, want) {
+	if got, want := menuItems(f.tt), []string{"打开", "在访达中显示", "复制路径", "在终端中打开", "加入收藏", "移到废纸篓"}; !slices.Equal(got, want) {
 		t.Errorf("menu in Chinese %q, want %q", got, want)
 	}
-	if got := ActionLabel(actions.Trash, "windows"); got != "移到回收站" {
+	if got := ActionLabel(actions.Trash, "windows", false); got != "移到回收站" {
 		t.Errorf("Windows' trash in Chinese = %q", got)
 	}
 }

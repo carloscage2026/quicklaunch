@@ -12,6 +12,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
 	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 	"github.com/carloscage2026/quicklaunch/locales"
@@ -27,6 +28,14 @@ type Hotkey interface {
 	// Pause and Resume let the user record the shortcut the app has.
 	Pause()
 	Resume() error
+}
+
+// History is what the panel remembers, as history.Store keeps it.
+type History interface {
+	Favorites() []search.Result
+	RemoveFavorite(id string)
+	Count() int
+	Clear()
 }
 
 // Deps are what the settings window needs from the rest of the app.
@@ -50,6 +59,8 @@ type Deps struct {
 	PickFolder func(done func(path string))
 	// Rebuild scans every location of the index again.
 	Rebuild func()
+	// History is what the user opened and kept.
+	History History
 	// GOOS is the system the settings are for.
 	GOOS string
 }
@@ -65,6 +76,10 @@ type Prefs struct {
 	DefaultRoots *ui.Signal[[]string]
 	Entries      *ui.Signal[int]
 	Indexing     *ui.Signal[int] // what a scan found so far, -1 while none runs
+	// Favorites and Remembered are the history's, which RefreshHistory
+	// reads again as it changes.
+	Favorites  *ui.Signal[[]search.Result]
+	Remembered *ui.Signal[int]
 
 	settings *ui.Signal[settings.Settings]
 	hotkey   *ui.Signal[ui.KeyShortcut]
@@ -87,6 +102,8 @@ func New(deps Deps) *Prefs {
 		DefaultRoots: ui.NewSignalFunc[[]string](nil, slices.Equal),
 		Entries:      ui.NewSignal(0),
 		Indexing:     ui.NewSignal(-1),
+		Favorites:    ui.NewSignalFunc(deps.History.Favorites(), slices.Equal[[]search.Result]),
+		Remembered:   ui.NewSignal(deps.History.Count()),
 		settings:     ui.NewSignalFunc(cur, settings.Settings.Equal),
 		hotkey:       ui.NewSignal(parse(deps.Hotkey.Current())),
 		hotkeyNote:   ui.NewSignal(""),
@@ -135,6 +152,7 @@ func (p *Prefs) View() {
 		ui.Sidebar(p.Page, func() {
 			ui.SidebarItem("general", nil, locales.SettingsGeneral())
 			ui.SidebarItem("search", nil, locales.SettingsSearch())
+			ui.SidebarItem("history", nil, locales.SettingsHistory())
 		}).Label(locales.SettingsSectionsLabel).Style(side)
 		ui.Divider()
 		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
@@ -142,6 +160,8 @@ func (p *Prefs) View() {
 				switch p.Page.Get() {
 				case "search":
 					ui.Column().Style(pane).Children(p.searchPage)
+				case "history":
+					ui.Column().Style(pane).Children(p.historyPage)
 				default:
 					ui.Column().Style(pane).Children(p.generalPage)
 				}
@@ -342,6 +362,46 @@ func (p *Prefs) searchPage() {
 		}).Style(note)
 		ui.Row().Style(buttons).Children(func() {
 			ui.Button(locales.SettingsRebuild).Disabled(func() bool { return p.Indexing.Get() >= 0 }).OnClick(p.deps.Rebuild)
+		})
+	})
+}
+
+// RefreshHistory reads the history again, as it changed.
+func (p *Prefs) RefreshHistory() {
+	p.Favorites.Set(p.deps.History.Favorites())
+	p.Remembered.Set(p.deps.History.Count())
+}
+
+func (p *Prefs) historyPage() {
+	ui.Column().Style(section).Children(func() {
+		ui.Text(locales.SettingsFavorites).Style(heading)
+		ui.Show(func() bool { return len(p.Favorites.Get()) == 0 }, func() {
+			ui.Text(func() string { return locales.SettingsNoFavorites(ui.ShortcutText(theme.Primary, ui.KeyD)) }).Style(note)
+		})
+		ui.For(p.Favorites, func(r search.Result) string { return r.ID }, func(r search.Result) {
+			ui.Row().Style(pathRow).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
+					ui.Text(r.Title).Style(s.SingleLine(true))
+					if r.Detail != "" {
+						ui.Text(r.Detail).Style(note, s.SingleLine(true)).TruncateMiddle()
+					}
+				})
+				ui.Button("✕").Label(func() string { return locales.SettingsRemove(r.Title) }).OnClick(func() {
+					p.deps.History.RemoveFavorite(r.ID)
+					p.RefreshHistory()
+				})
+			})
+		})
+	})
+	ui.Column().Style(section).Children(func() {
+		ui.Text(locales.SettingsRecent).Style(heading)
+		ui.Text(func() string { return locales.SettingsHistoryCount(p.Remembered.Get()) }).Style(note)
+		ui.Row().Style(buttons).Children(func() {
+			ui.Button(locales.SettingsClearHistory).Disabled(func() bool { return p.Remembered.Get() == 0 }).OnClick(func() {
+				p.deps.History.Clear()
+				p.RefreshHistory()
+				p.ctx.Toast(locales.ToastHistoryCleared())
+			})
 		})
 	})
 }

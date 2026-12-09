@@ -42,6 +42,10 @@ type Result struct {
 	// Depth is how many directories down the result is, for ties: a file
 	// near the top of the disk before one deep inside it.
 	Depth int
+	// Score is how often the user opened it lately, and Favorite whether
+	// they keep it: the engine sets them from its Usage.
+	Score    float64
+	Favorite bool
 }
 
 // Query is what the user typed, as the providers get it.
@@ -59,10 +63,20 @@ type Provider interface {
 	Search(ctx context.Context, q Query) ([]Result, error)
 }
 
+// Usage is what the user did with results: how often they opened each
+// lately, and which they keep as favorites.
+type Usage interface {
+	Score(id string) float64
+	IsFavorite(id string) bool
+}
+
 // Engine asks its providers and merges what they find, best first.
 type Engine struct {
 	providers []Provider
 	limit     int
+	usage     Usage
+	// empty returns what an empty query shows, nil for nothing.
+	empty func() []Result
 }
 
 // DefaultLimit is how many results the panel shows.
@@ -77,11 +91,27 @@ func NewEngine(limit int, providers ...Provider) *Engine {
 	return &Engine{providers: providers, limit: limit}
 }
 
+// SetUsage has the engine rank results the user opens often first among
+// those that match as well, and mark their favorites.
+func (e *Engine) SetUsage(u Usage) { e.usage = u }
+
+// SetEmpty sets what an empty query shows, as the favorites and the
+// results opened last.
+func (e *Engine) SetEmpty(fn func() []Result) { e.empty = fn }
+
 // Search returns the results of text, best first. An empty query, or one
-// of spaces alone, has none. It returns ctx's error once ctx is done.
+// of spaces alone, has what SetEmpty gave, in its order. It returns ctx's
+// error once ctx is done.
 func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 	if strings.TrimSpace(text) == "" {
-		return nil, nil
+		if e.empty == nil {
+			return nil, nil
+		}
+		rs := e.empty()
+		if len(rs) > e.limit {
+			rs = rs[:e.limit]
+		}
+		return rs, nil
 	}
 	q := Query{Text: text, Limit: e.limit}
 	var all []Result
@@ -111,6 +141,12 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 			all = append(all, r)
 		}
 	}
+	if e.usage != nil {
+		for i := range all {
+			all[i].Score = e.usage.Score(all[i].ID)
+			all[i].Favorite = e.usage.IsFavorite(all[i].ID)
+		}
+	}
 	Sort(all)
 	if len(all) > e.limit {
 		all = all[:e.limit]
@@ -118,9 +154,10 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 	return all, nil
 }
 
-// Sort orders results best first: by rank; then apps before folders before
-// files; then shallower paths, then shorter titles; then by title and ID,
-// so equal results always come in the same order.
+// Sort orders results best first: by rank; then those opened more often
+// lately; then apps before folders before files; then shallower paths,
+// then shorter titles; then by title and ID, so equal results always come
+// in the same order.
 func Sort(results []Result) {
 	slices.SortStableFunc(results, Compare)
 }
@@ -129,6 +166,7 @@ func Sort(results []Result) {
 func Compare(a, b Result) int {
 	return cmp.Or(
 		cmp.Compare(a.Rank, b.Rank),
+		cmp.Compare(b.Score, a.Score),
 		cmp.Compare(a.Kind, b.Kind),
 		cmp.Compare(a.Depth, b.Depth),
 		cmp.Compare(len([]rune(a.Title)), len([]rune(b.Title))),

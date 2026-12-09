@@ -234,6 +234,24 @@ func (msgs Messages) KindFile() string {
 	return Catalog.Format(msgs.locale, "kindFile", nil)
 }
 
+// PanelFavorite says "Favorite"
+// in the language the app shows.
+//
+// The accessible name of the star beside a result the user keeps among the
+// favorites.
+func PanelFavorite() string {
+	return i18n.Say(func(l string) string { return In(l).PanelFavorite() })
+}
+
+// PanelFavorite says "Favorite"
+// in the language of msgs.
+//
+// The accessible name of the star beside a result the user keeps among the
+// favorites.
+func (msgs Messages) PanelFavorite() string {
+	return Catalog.Format(msgs.locale, "panelFavorite", nil)
+}
+
 // PanelActionsLabel says "Actions"
 // in the language the app shows.
 //
@@ -316,6 +334,40 @@ func ActionTerminal() string {
 // Action: open a terminal in the folder, or in the folder of the file.
 func (msgs Messages) ActionTerminal() string {
 	return Catalog.Format(msgs.locale, "actionTerminal", nil)
+}
+
+// ActionFavoriteAdd says "Add to Favorites"
+// in the language the app shows.
+//
+// Action: keep the result among the favorites, which show while the query
+// is empty.
+func ActionFavoriteAdd() string {
+	return i18n.Say(func(l string) string { return In(l).ActionFavoriteAdd() })
+}
+
+// ActionFavoriteAdd says "Add to Favorites"
+// in the language of msgs.
+//
+// Action: keep the result among the favorites, which show while the query
+// is empty.
+func (msgs Messages) ActionFavoriteAdd() string {
+	return Catalog.Format(msgs.locale, "actionFavoriteAdd", nil)
+}
+
+// ActionFavoriteRemove says "Remove from Favorites"
+// in the language the app shows.
+//
+// Action: take the result out of the favorites.
+func ActionFavoriteRemove() string {
+	return i18n.Say(func(l string) string { return In(l).ActionFavoriteRemove() })
+}
+
+// ActionFavoriteRemove says "Remove from Favorites"
+// in the language of msgs.
+//
+// Action: take the result out of the favorites.
+func (msgs Messages) ActionFavoriteRemove() string {
+	return Catalog.Format(msgs.locale, "actionFavoriteRemove", nil)
 }
 
 // ActionTrash says "{os, select, windows {Move to Recycle Bin} other {Move to Trash}}"
@@ -412,6 +464,54 @@ func ToastTrashed(os string) string {
 // A short message once a file was moved to the trash.
 func (msgs Messages) ToastTrashed(os string) string {
 	return Catalog.Format(msgs.locale, "toastTrashed", map[string]any{"os": os})
+}
+
+// ToastFavoriteAdded says "Added to Favorites"
+// in the language the app shows.
+//
+// A short message once a result is among the favorites.
+func ToastFavoriteAdded() string {
+	return i18n.Say(func(l string) string { return In(l).ToastFavoriteAdded() })
+}
+
+// ToastFavoriteAdded says "Added to Favorites"
+// in the language of msgs.
+//
+// A short message once a result is among the favorites.
+func (msgs Messages) ToastFavoriteAdded() string {
+	return Catalog.Format(msgs.locale, "toastFavoriteAdded", nil)
+}
+
+// ToastFavoriteRemoved says "Removed from Favorites"
+// in the language the app shows.
+//
+// A short message once a result is no longer among the favorites.
+func ToastFavoriteRemoved() string {
+	return i18n.Say(func(l string) string { return In(l).ToastFavoriteRemoved() })
+}
+
+// ToastFavoriteRemoved says "Removed from Favorites"
+// in the language of msgs.
+//
+// A short message once a result is no longer among the favorites.
+func (msgs Messages) ToastFavoriteRemoved() string {
+	return Catalog.Format(msgs.locale, "toastFavoriteRemoved", nil)
+}
+
+// ToastHistoryCleared says "History cleared"
+// in the language the app shows.
+//
+// A short message once the results opened lately are forgotten.
+func ToastHistoryCleared() string {
+	return i18n.Say(func(l string) string { return In(l).ToastHistoryCleared() })
+}
+
+// ToastHistoryCleared says "History cleared"
+// in the language of msgs.
+//
+// A short message once the results opened lately are forgotten.
+func (msgs Messages) ToastHistoryCleared() string {
+	return Catalog.Format(msgs.locale, "toastHistoryCleared", nil)
 }
 
 // ToastActionFailed says "That didn't work: {reason}"
@@ -528,6 +628,22 @@ func SettingsSearch() string {
 // The page of what the file index covers.
 func (msgs Messages) SettingsSearch() string {
 	return Catalog.Format(msgs.locale, "settingsSearch", nil)
+}
+
+// SettingsHistory says "Favorites & History"
+// in the language the app shows.
+//
+// The page of the favorites and the results opened lately.
+func SettingsHistory() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHistory() })
+}
+
+// SettingsHistory says "Favorites & History"
+// in the language of msgs.
+//
+// The page of the favorites and the results opened lately.
+func (msgs Messages) SettingsHistory() string {
+	return Catalog.Format(msgs.locale, "settingsHistory", nil)
 }
 
 // SettingsHotkey says "Hotkey"
@@ -820,6 +936,86 @@ func SettingsRebuild() string {
 // The button that scans every location again.
 func (msgs Messages) SettingsRebuild() string {
 	return Catalog.Format(msgs.locale, "settingsRebuild", nil)
+}
+
+// SettingsFavorites says "Favorites"
+// in the language the app shows.
+//
+// The heading of the favorites.
+func SettingsFavorites() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsFavorites() })
+}
+
+// SettingsFavorites says "Favorites"
+// in the language of msgs.
+//
+// The heading of the favorites.
+func (msgs Messages) SettingsFavorites() string {
+	return Catalog.Format(msgs.locale, "settingsFavorites", nil)
+}
+
+// SettingsNoFavorites says "No favorites yet. Press {keys} on a result in the panel to add it."
+// in the language the app shows.
+//
+// In place of the favorites while there are none.
+func SettingsNoFavorites(keys string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNoFavorites(keys) })
+}
+
+// SettingsNoFavorites says "No favorites yet. Press {keys} on a result in the panel to add it."
+// in the language of msgs.
+//
+// In place of the favorites while there are none.
+func (msgs Messages) SettingsNoFavorites(keys string) string {
+	return Catalog.Format(msgs.locale, "settingsNoFavorites", map[string]any{"keys": keys})
+}
+
+// SettingsRecent says "Recently opened"
+// in the language the app shows.
+//
+// The heading of what the panel remembers of the results opened lately.
+func SettingsRecent() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRecent() })
+}
+
+// SettingsRecent says "Recently opened"
+// in the language of msgs.
+//
+// The heading of what the panel remembers of the results opened lately.
+func (msgs Messages) SettingsRecent() string {
+	return Catalog.Format(msgs.locale, "settingsRecent", nil)
+}
+
+// SettingsHistoryCount says "{count, plural, =0 {Nothing opened lately is remembered.} one {# result opened lately is remembered to rank it higher…"
+// in the language the app shows.
+//
+// How many results the panel remembers, which it ranks first.
+func SettingsHistoryCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHistoryCount(count) })
+}
+
+// SettingsHistoryCount says "{count, plural, =0 {Nothing opened lately is remembered.} one {# result opened lately is remembered to rank it higher…"
+// in the language of msgs.
+//
+// How many results the panel remembers, which it ranks first.
+func (msgs Messages) SettingsHistoryCount(count int) string {
+	return Catalog.Format(msgs.locale, "settingsHistoryCount", map[string]any{"count": count})
+}
+
+// SettingsClearHistory says "Clear History"
+// in the language the app shows.
+//
+// The button that forgets the results opened lately, keeping the favorites.
+func SettingsClearHistory() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsClearHistory() })
+}
+
+// SettingsClearHistory says "Clear History"
+// in the language of msgs.
+//
+// The button that forgets the results opened lately, keeping the favorites.
+func (msgs Messages) SettingsClearHistory() string {
+	return Catalog.Format(msgs.locale, "settingsClearHistory", nil)
 }
 
 // TrayOpenSettings says "Settings…"

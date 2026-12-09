@@ -26,25 +26,27 @@ const (
 	Reveal   ID = "reveal"
 	CopyPath ID = "copyPath"
 	Terminal ID = "terminal"
+	Favorite ID = "favorite"
 	Trash    ID = "trash"
 )
 
 // For returns the actions a result has on goos, in order. A file or a
-// folder has them all; an app is opened, and on macOS, where it is a
-// bundle on the disk, shown and copied too. On Windows an app is an item
-// of the Start menu, which has no folder to show.
+// folder has them all; an app is opened and kept as a favorite, and on
+// macOS, where it is a bundle on the disk, shown and copied too. On
+// Windows an app is an item of the Start menu, which has no folder to
+// show.
 func For(r search.Result, goos string) []ID {
 	switch r.Kind {
 	case search.KindFolder, search.KindFile:
 		if r.Path == "" {
 			return nil
 		}
-		return []ID{Open, Reveal, CopyPath, Terminal, Trash}
+		return []ID{Open, Reveal, CopyPath, Terminal, Favorite, Trash}
 	case search.KindApp:
 		if goos == "darwin" && strings.HasPrefix(r.Path, "/") {
-			return []ID{Open, Reveal, CopyPath}
+			return []ID{Open, Reveal, CopyPath, Favorite}
 		}
-		return []ID{Open}
+		return []ID{Open, Favorite}
 	}
 	return nil
 }

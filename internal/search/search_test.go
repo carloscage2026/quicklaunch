@@ -71,6 +71,42 @@ func TestEngineErrors(t *testing.T) {
 	}
 }
 
+type fakeUsage map[string]float64
+
+func (u fakeUsage) Score(id string) float64   { return u[id] }
+func (u fakeUsage) IsFavorite(id string) bool { return u[id] >= 10 }
+
+func TestEngineUsage(t *testing.T) {
+	p := &fakeProvider{results: []Result{
+		{ID: "a", Kind: KindApp, Title: "Report Maker", Rank: 1},
+		{ID: "b", Kind: KindFile, Title: "report.pdf", Rank: 1},
+		{ID: "c", Kind: KindFile, Title: "report-old.pdf", Rank: 1},
+		{ID: "d", Kind: KindFile, Title: "report", Rank: 0},
+	}}
+	e := NewEngine(10, p)
+	e.SetUsage(fakeUsage{"c": 12, "b": 2})
+	rs, err := e.Search(context.Background(), "report")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The exact name first; then, among the prefixes, the most used.
+	if want := []string{"d", "c", "b", "a"}; !slices.Equal(ids(rs), want) {
+		t.Errorf("order %q, want %q", ids(rs), want)
+	}
+	if !rs[1].Favorite || rs[2].Favorite || rs[1].Score != 12 {
+		t.Errorf("usage not set: %+v", rs[1:3])
+	}
+}
+
+func TestEngineEmptyShows(t *testing.T) {
+	e := NewEngine(2)
+	e.SetEmpty(func() []Result { return []Result{{ID: "fav"}, {ID: "recent"}, {ID: "older"}} })
+	rs, err := e.Search(context.Background(), " ")
+	if err != nil || !slices.Equal(ids(rs), []string{"fav", "recent"}) {
+		t.Errorf("empty query = %q, %v", ids(rs), err)
+	}
+}
+
 func TestCompare(t *testing.T) {
 	rs := []Result{
 		{ID: "6", Kind: KindFile, Title: "b", Rank: 1},
