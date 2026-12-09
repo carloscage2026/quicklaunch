@@ -5,24 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
-	"time"
 )
 
 // Device is a volume as DeviceIoControl sees it, all of the system that
 // this package calls. Everything around the calls (the requests, the
 // paging of an enumeration, the decoding, the mapping of errors, closing
-// while a call waits) is the same whichever Device is below, so it is
+// while a read waits) is the same whichever Device is below, so it is
 // tested with ntfstest's, on every system.
 type Device interface {
 	// Control runs a control code on the volume, with in as its input
 	// and out as its output buffer, and returns the number of bytes it
 	// wrote to out. It fails with a WinError, or an error that wraps one.
-	Control(code uint32, in, out []byte) (int, error)
-	// Cancel makes the calls waiting in Control return with an error,
-	// and may be called again and again, from any goroutine.
-	Cancel()
-	// Close releases the volume.
+	// A call that waits, as a read of the journal for a change, ends as
+	// soon as it can when ctx is done, and returns ctx's error: each call
+	// is ended by its own context, so one that stops does not stop others
+	// on the same volume. On Windows that takes a handle opened for
+	// overlapped I/O, and the cancel of one request.
+	Control(ctx context.Context, code uint32, in, out []byte) (int, error)
+	// Close releases the volume. No call is in progress when it is made.
 	Close() error
 }
 
@@ -41,13 +41,16 @@ const (
 // returns ErrNotNTFS for a volume of another file system.
 func NewSource(dev Device) (Source, error) {
 	// NTFS_VOLUME_DATA_BUFFER, 96 bytes, starts with the serial number.
-	// The call fails on other file systems.
-	var vol [96]byte
-	n, err := dev.Control(CtlGetNTFSVolumeData, nil, vol[:])
+	// The call fails on other file systems. The buffers of the calls are
+	// made on the heap: the system may write to them after the call that
+	// made them has been scheduled out, and a stack can move.
+	vol := make([]byte, 96)
+	n, err := dev.Control(context.Background(), CtlGetNTFSVolumeData, nil, vol)
 	if err == nil {
 		var serial uint64
-		if serial, err = decodeSerial(vol[:n]); err == nil {
-			return &deviceSource{dev: dev, serial: serial, readBuf: make([]byte, readBuffer)}, nil
+		if serial, err = decodeSerial(vol[:min(n, len(vol))]); err == nil {
+			ctx, stop := context.WithCancel(context.Background())
+			return &deviceSource{dev: dev, serial: serial, ctx: ctx, stop: stop}, nil
 		}
 	}
 	dev.Close() // nothing to do with a failure to close a volume that is not read
@@ -65,34 +68,43 @@ type deviceSource struct {
 	dev    Device
 	serial uint64
 
-	// mu is held for reading by a call and for writing by Close, which
-	// waits for the calls it cancelled.
-	mu     sync.RWMutex
-	closed atomic.Bool
+	// ctx is done once Close has begun, which ends the calls in progress.
+	ctx  context.Context
+	stop context.CancelFunc
 
-	// readMu guards what the reads of the journal share: their buffer,
-	// and the decoder.
-	readMu  sync.Mutex
-	readBuf []byte
-	dec     decoder
+	mu     sync.Mutex // guards closed, and the adding to calls
+	closed bool
+	calls  sync.WaitGroup // the calls in progress
 }
 
-// call runs a control code unless Close has begun.
-func (s *deviceSource) call(code uint32, in, out []byte) (int, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.closed.Load() {
+// call runs a control code unless Close has begun, and ends it as Close or
+// ctx say.
+func (s *deviceSource) call(ctx context.Context, code uint32, in, out []byte) (int, error) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
 		return 0, ErrClosed
 	}
-	return s.dev.Control(code, in, out)
+	s.calls.Add(1)
+	s.mu.Unlock()
+	defer s.calls.Done()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)() // a source closed ends its calls
+	n, err := s.dev.Control(ctx, code, in, out)
+	if err != nil && s.ctx.Err() != nil {
+		err = ErrClosed // it ended because Close ended it, whatever it says
+	}
+	return n, err
 }
 
 func (s *deviceSource) Journal(ctx context.Context) (Journal, error) {
 	if err := ctx.Err(); err != nil {
 		return Journal{}, err
 	}
-	var out [80]byte // USN_JOURNAL_DATA_V0 is 56 bytes, V1 and V2 longer
-	n, err := s.call(CtlQueryUSNJournal, nil, out[:])
+	out := make([]byte, 80) // USN_JOURNAL_DATA_V0 is 56 bytes, V1 and V2 longer
+	n, err := s.call(ctx, CtlQueryUSNJournal, nil, out)
 	switch {
 	case errors.Is(err, ErrorJournalNotActive), errors.Is(err, ErrorJournalDeleteInProgress):
 		return Journal{}, ErrNoJournal
@@ -101,7 +113,7 @@ func (s *deviceSource) Journal(ctx context.Context) (Journal, error) {
 	case err != nil:
 		return Journal{}, fmt.Errorf("ntfs: querying the journal: %w", err)
 	}
-	return decodeJournal(out[:n], s.serial)
+	return decodeJournal(out[:min(n, len(out))], s.serial)
 }
 
 func (s *deviceSource) Enumerate(ctx context.Context, fn func(Entry) error) error {
@@ -113,7 +125,7 @@ func (s *deviceSource) Enumerate(ctx context.Context, fn func(Entry) error) erro
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, err := s.call(CtlEnumUSNData, in, buf)
+		n, err := s.call(ctx, CtlEnumUSNData, in, buf)
 		if errors.Is(err, ErrorHandleEOF) {
 			return nil
 		} else if err != nil {
@@ -140,21 +152,21 @@ func (s *deviceSource) Enumerate(ctx context.Context, fn func(Entry) error) erro
 	}
 }
 
-func (s *deviceSource) Read(ctx context.Context, from int64, id uint64, wait time.Duration) (Batch, error) {
+func (s *deviceSource) Read(ctx context.Context, from int64, id uint64, wait bool) (Batch, error) {
 	if err := ctx.Err(); err != nil {
 		return Batch{}, err
 	}
 	in := readRequest(from, id, wait)
-	s.readMu.Lock()
-	defer s.readMu.Unlock()
-	n, err := s.call(CtlReadUSNJournal, in, s.readBuf)
+	buf := make([]byte, readBuffer)
+	n, err := s.call(ctx, CtlReadUSNJournal, in, buf)
 	if err != nil {
 		return Batch{}, mapJournalError(err)
 	}
-	if n < 8 || n > len(s.readBuf) {
+	if n < 8 || n > len(buf) {
 		return Batch{}, errBadRecord
 	}
-	return s.dec.read(s.readBuf[:n])
+	var dec decoder
+	return dec.read(buf[:n])
 }
 
 // mapJournalError says that a position the journal no longer holds, and a
@@ -171,16 +183,14 @@ func mapJournalError(err error) error {
 }
 
 func (s *deviceSource) Close() error {
-	if s.closed.Swap(true) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
 		return nil
 	}
-	// A call that passed the check just before it was set has not issued
-	// its control code yet, and a cancel finds nothing to cancel: cancel
-	// again until the calls are done, rather than wait out a read.
-	for !s.mu.TryLock() {
-		s.dev.Cancel()
-		time.Sleep(time.Millisecond)
-	}
-	defer s.mu.Unlock()
+	s.closed = true
+	s.mu.Unlock()
+	s.stop()       // ends the calls in progress...
+	s.calls.Wait() // ...and waits for them to return
 	return s.dev.Close()
 }

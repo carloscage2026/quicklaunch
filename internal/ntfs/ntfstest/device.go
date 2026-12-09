@@ -1,9 +1,9 @@
 package ntfstest
 
 import (
+	"context"
 	"math"
 	"sync"
-	"time"
 
 	"github.com/carloscage2026/quicklaunch/internal/ntfs"
 )
@@ -12,14 +12,13 @@ import (
 const (
 	errorInvalidHandle      ntfs.WinError = 6
 	errorInsufficientBuffer ntfs.WinError = 122
-	errorOperationAborted   ntfs.WinError = 995
 )
 
 // Device returns the volume as the system's DeviceIoControl answers for
 // it: a handle each call of which is bytes in and bytes out. A volume can
 // have any number of them, as it can have any number of handles open.
 func (v *Volume) Device() ntfs.Device {
-	return &device{v: v, cancel: make(chan struct{})}
+	return &device{v: v}
 }
 
 // Source returns a Source that reads the volume through a Device of it.
@@ -32,16 +31,18 @@ type device struct {
 	v *Volume
 
 	mu     sync.Mutex
-	cancel chan struct{} // closed, and replaced, by Cancel
 	closed bool
 }
 
-func (d *device) Control(code uint32, in, out []byte) (int, error) {
+func (d *device) Control(ctx context.Context, code uint32, in, out []byte) (int, error) {
 	d.mu.Lock()
 	closed := d.closed
 	d.mu.Unlock()
 	if closed {
 		return 0, errorInvalidHandle
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
 	}
 	if fn := d.v.Inject; fn != nil {
 		if err := fn(code); err != nil {
@@ -56,18 +57,9 @@ func (d *device) Control(code uint32, in, out []byte) (int, error) {
 	case ntfs.CtlEnumUSNData:
 		return d.enum(in, out)
 	case ntfs.CtlReadUSNJournal:
-		return d.read(in, out)
+		return d.read(ctx, in, out)
 	}
 	return 0, ntfs.ErrorInvalidFunction
-}
-
-// Cancel ends the calls waiting now, and not those made after: as
-// CancelIoEx does.
-func (d *device) Cancel() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	close(d.cancel)
-	d.cancel = make(chan struct{})
 }
 
 func (d *device) Close() error {
@@ -75,13 +67,6 @@ func (d *device) Close() error {
 	defer d.mu.Unlock()
 	d.closed = true
 	return nil
-}
-
-// cancelled returns the channel Cancel closes next.
-func (d *device) cancelled() chan struct{} {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.cancel
 }
 
 // volumeData answers FSCTL_GET_NTFS_VOLUME_DATA with an
@@ -166,19 +151,21 @@ func (d *device) enum(in, out []byte) (int, error) {
 }
 
 // read answers FSCTL_READ_USN_JOURNAL. Records that match the reasons it
-// asks for are returned, and, when there are none yet and it is given a
-// time to wait, it waits for the first, until that time is over.
-func (d *device) read(in, out []byte) (int, error) {
+// asks for are returned. When there are none, and it was told to wait for
+// bytes, it stays outstanding until a record that matches is written or
+// the call is cancelled: the time-out of the request is not what ends it,
+// which is how the system behaves for a handle opened for overlapped I/O,
+// the kind the index uses.
+func (d *device) read(ctx context.Context, in, out []byte) (int, error) {
 	if len(in) < 40 {
 		return 0, ntfs.ErrorInvalidParameter // READ_USN_JOURNAL_DATA_V0
 	}
 	start := int64(le.Uint64(in))
 	mask, onlyClose := le.Uint32(in[8:]), le.Uint32(in[12:]) != 0
-	timeout, wantBytes := time.Duration(le.Uint64(in[16:]))*time.Second, le.Uint64(in[24:])
+	wantBytes := le.Uint64(in[24:])
 	id := le.Uint64(in[32:])
 
 	v := d.v
-	var expire <-chan time.Time // nil until it is needed, and never when waiting for ever
 	for {
 		v.mu.Lock()
 		switch {
@@ -201,27 +188,13 @@ func (d *device) read(in, out []byte) (int, error) {
 		if err != nil || count > 0 || wantBytes == 0 {
 			return n, err
 		}
-		if expire == nil && timeout > 0 {
-			expire = v.after(timeout)
-		}
 		if fn := v.OnWait; fn != nil {
 			fn()
 		}
 		select {
 		case <-changed: // look again: the record may be of no interest
-		case <-expire:
-			return n, nil // what collect found: nothing, and where the journal ends
-		case <-d.cancelled():
-			return 0, errorOperationAborted
+		case <-ctx.Done():
+			return 0, ctx.Err()
 		}
 	}
-}
-
-// after returns a channel that gets a value once d has passed, by the
-// volume's clock.
-func (v *Volume) after(d time.Duration) <-chan time.Time {
-	if v.Clock != nil {
-		return v.Clock.After(d)
-	}
-	return time.After(d)
 }

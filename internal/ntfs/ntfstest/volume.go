@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/carloscage2026/quicklaunch/internal/ntfs"
 )
@@ -63,10 +62,6 @@ type logged struct {
 // Volume is an NTFS volume. Set its fields before the first use; its
 // methods are safe for concurrent use.
 type Volume struct {
-	// Clock times the waits of the journal reads; nil is the system's.
-	Clock interface {
-		After(time.Duration) <-chan time.Time
-	}
 	// NoReuse keeps the number of a removed file's record from being used
 	// again, which real volumes do, the lowest free one first.
 	NoReuse bool
@@ -81,8 +76,8 @@ type Volume struct {
 	// it returns is the call's.
 	Inject func(code uint32) error
 	// OnWait, when set, is called each time a read of the journal is about
-	// to block for a record, with its time to run out already counting, so
-	// a test knows what it moves the clock under.
+	// to block for a change, so a test knows the read is waiting before it
+	// makes the change that ends it.
 	OnWait func()
 
 	mu   sync.Mutex

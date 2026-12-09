@@ -17,7 +17,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // Provider opens the NTFS volume of a drive root such as `C:\`.
@@ -42,15 +41,19 @@ type Source interface {
 	// the records, and returns when they are all read, fn fails (its error
 	// is returned) or ctx is done. Entry.Name is valid until fn returns.
 	Enumerate(ctx context.Context, fn func(Entry) error) error
-	// Read returns the changes written to the journal from usn on, waiting
-	// up to wait for the first one when there is none yet: only those of a
-	// folder's structure, a file's creation, removal, rename, attributes
-	// and rights, not its data. Batch.Next is where to read from next. It
-	// returns ErrCursorLost when the journal no longer holds from, or has
-	// another id than the one given.
-	Read(ctx context.Context, from int64, id uint64, wait time.Duration) (Batch, error)
-	// Close makes the calls waiting in other goroutines return, then
-	// releases the volume.
+	// Read returns the changes written to the journal from usn on: only
+	// those of a folder's structure, a file's creation, removal, rename,
+	// attributes and rights, not its data. Batch.Next is where to read
+	// from next, which may be past the last change: the journal holds more
+	// than what Read asks for. With wait set and no change yet, it waits
+	// for the first, until ctx is done or the Source is closed, which end
+	// it with an error; the system's own time-out is not relied on, for it
+	// does not return a read that found nothing. It returns ErrCursorLost
+	// when the journal no longer holds from, or has another id than the
+	// one given.
+	Read(ctx context.Context, from int64, id uint64, wait bool) (Batch, error)
+	// Close ends the calls waiting in other goroutines, which return
+	// ErrClosed, then releases the volume.
 	Close() error
 }
 

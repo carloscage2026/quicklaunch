@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -191,17 +190,17 @@ func enumRequest(start uint64) []byte {
 }
 
 // readRequest returns the READ_USN_JOURNAL_DATA_V0 that asks for the
-// structural changes from a position of the journal with the given id,
-// waiting up to wait for the first.
-func readRequest(from int64, id uint64, wait time.Duration) []byte {
+// structural changes from a position of the journal with the given id. With
+// wait, the call stays outstanding until there is one, as long as the I/O is
+// not canceled: Timeout only says how often it looks again, and is ignored
+// for a handle opened for overlapped I/O, which is the one used.
+func readRequest(from int64, id uint64, wait bool) []byte {
 	b := make([]byte, 40)
 	le.PutUint64(b, uint64(from))
 	le.PutUint32(b[8:], Structural)
 	// ReturnOnlyOnClose (12:) stays 0: records come as the changes happen.
-	if wait > 0 {
-		// Timeout is in seconds, and a call that waits for nothing returns
-		// at once: a wait of 0 is a poll.
-		le.PutUint64(b[16:], uint64(max(1, (wait+time.Second-1)/time.Second)))
+	if wait {
+		le.PutUint64(b[16:], 1) // Timeout, in seconds
 		le.PutUint64(b[24:], 1) // BytesToWaitFor
 	}
 	le.PutUint64(b[32:], id)

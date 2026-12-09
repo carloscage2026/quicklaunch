@@ -7,7 +7,6 @@ import (
 	"math"
 	"reflect"
 	"testing"
-	"time"
 	"unicode/utf16"
 )
 
@@ -261,14 +260,11 @@ func TestRequests(t *testing.T) {
 	}
 
 	tests := []struct {
-		wait        time.Duration
+		wait        bool
 		timeout, by uint64
 	}{
-		{0, 0, 0},
-		{time.Millisecond, 1, 1},
-		{time.Second, 1, 1},
-		{1500 * time.Millisecond, 2, 1},
-		{5 * time.Second, 5, 1},
+		{false, 0, 0}, // asks for what is there, and returns
+		{true, 1, 1},  // asks to wait for a change
 	}
 	for _, tt := range tests {
 		r := readRequest(0x1000, 0xABCD, tt.wait)

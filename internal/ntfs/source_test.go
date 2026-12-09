@@ -277,13 +277,14 @@ type failingDevice struct {
 	closed bool
 }
 
-func (d *failingDevice) Control(uint32, []byte, []byte) (int, error) { return 0, d.err }
-func (d *failingDevice) Cancel()                                     {}
-func (d *failingDevice) Close() error                                { d.closed = true; return nil }
+func (d *failingDevice) Control(context.Context, uint32, []byte, []byte) (int, error) {
+	return 0, d.err
+}
+func (d *failingDevice) Close() error { d.closed = true; return nil }
 
 type shortDevice struct{ failingDevice }
 
-func (d *shortDevice) Control(uint32, []byte, []byte) (int, error) { return 3, nil }
+func (d *shortDevice) Control(context.Context, uint32, []byte, []byte) (int, error) { return 3, nil }
 
 func TestJournalErrors(t *testing.T) {
 	v := ntfstest.New()
@@ -326,7 +327,7 @@ func TestReadChanges(t *testing.T) {
 	v.SetSecurity("a/renamed 报告.txt", 0x300)
 	v.Remove("a/renamed 报告.txt")
 
-	b, err := src.Read(ctx, j.Next, j.ID, 0)
+	b, err := src.Read(ctx, j.Next, j.ID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +368,7 @@ func TestReadChanges(t *testing.T) {
 	}
 
 	// Nothing more: the same position, no change.
-	again, err := src.Read(ctx, b.Next, j.ID, 0)
+	again, err := src.Read(ctx, b.Next, j.ID, false)
 	if err != nil || len(again.Changes) != 0 || again.Next != b.Next {
 		t.Errorf("Read at the end = %+v, %v", again, err)
 	}
@@ -386,7 +387,7 @@ func TestRenameRecords(t *testing.T) {
 		src := open(t, v)
 		j, _ := src.Journal(context.Background())
 		v.Rename("a/x", "b/y")
-		batch, err := src.Read(context.Background(), j.Next, j.ID, 0)
+		batch, err := src.Read(context.Background(), j.Next, j.ID, false)
 		if err != nil || len(batch.Changes) != 2 {
 			t.Fatalf("cumulative %v: %+v, %v", cumulative, batch, err)
 		}
@@ -419,7 +420,7 @@ func TestReadInPages(t *testing.T) {
 	cursor, total, reads := j.Next, 0, 0
 	last := int64(0)
 	for {
-		b, err := src.Read(ctx, cursor, j.ID, 0)
+		b, err := src.Read(ctx, cursor, j.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -456,7 +457,7 @@ func TestReadCursorLost(t *testing.T) {
 		v := ntfstest.New()
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
-		if _, err := src.Read(ctx, j.Next, j.ID+1, 0); !errors.Is(err, ntfs.ErrCursorLost) {
+		if _, err := src.Read(ctx, j.Next, j.ID+1, false); !errors.Is(err, ntfs.ErrCursorLost) {
 			t.Errorf("Read = %v, want ErrCursorLost", err)
 		}
 	})
@@ -468,11 +469,11 @@ func TestReadCursorLost(t *testing.T) {
 		_, mid, _ := v.Position()
 		v.Create("b")
 		v.Truncate(mid)
-		_, err := src.Read(ctx, j.Next, j.ID, 0)
+		_, err := src.Read(ctx, j.Next, j.ID, false)
 		if !errors.Is(err, ntfs.ErrCursorLost) || !errors.Is(err, ntfs.ErrorJournalEntryDeleted) {
 			t.Errorf("Read of a position the journal dropped = %v", err)
 		}
-		if b, err := src.Read(ctx, mid, j.ID, 0); err != nil || len(b.Changes) != 2 {
+		if b, err := src.Read(ctx, mid, j.ID, false); err != nil || len(b.Changes) != 2 {
 			t.Errorf("Read of the first position kept = %+v, %v", b, err)
 		}
 	})
@@ -481,7 +482,7 @@ func TestReadCursorLost(t *testing.T) {
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
 		v.DeleteJournal()
-		if _, err := src.Read(ctx, j.Next, j.ID, 0); !errors.Is(err, ntfs.ErrCursorLost) {
+		if _, err := src.Read(ctx, j.Next, j.ID, false); !errors.Is(err, ntfs.ErrCursorLost) {
 			t.Errorf("Read of a deleted journal = %v", err)
 		}
 	})
@@ -491,11 +492,11 @@ func TestReadCursorLost(t *testing.T) {
 		j, _ := src.Journal(ctx)
 		v.DeleteJournal()
 		v.CreateJournal()
-		if _, err := src.Read(ctx, j.Next, j.ID, 0); !errors.Is(err, ntfs.ErrCursorLost) {
+		if _, err := src.Read(ctx, j.Next, j.ID, false); !errors.Is(err, ntfs.ErrCursorLost) {
 			t.Errorf("Read of the old journal's id = %v", err)
 		}
 		j2, _ := src.Journal(ctx)
-		if _, err := src.Read(ctx, j2.Next, j2.ID, 0); err != nil {
+		if _, err := src.Read(ctx, j2.Next, j2.ID, false); err != nil {
 			t.Errorf("Read of the new journal = %v", err)
 		}
 	})
@@ -503,7 +504,7 @@ func TestReadCursorLost(t *testing.T) {
 		v := ntfstest.New()
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
-		if _, err := src.Read(ctx, j.Next+12345, j.ID, 0); !errors.Is(err, ntfs.ErrCursorLost) {
+		if _, err := src.Read(ctx, j.Next+12345, j.ID, false); !errors.Is(err, ntfs.ErrCursorLost) {
 			t.Errorf("Read past the end = %v", err)
 		}
 	})
@@ -517,7 +518,7 @@ func TestReadCursorLost(t *testing.T) {
 			}
 			return nil
 		}
-		_, err := src.Read(ctx, j.Next, j.ID, 0)
+		_, err := src.Read(ctx, j.Next, j.ID, false)
 		if err == nil || errors.Is(err, ntfs.ErrCursorLost) {
 			t.Errorf("Read = %v: a failure that says nothing of the cursor is not a lost one", err)
 		}
@@ -529,13 +530,16 @@ type readResult struct {
 	err error
 }
 
-// startRead reads in the background and returns the channel of its result,
-// once the read has begun to wait.
-func startRead(t *testing.T, src ntfs.Source, from int64, id uint64, wait time.Duration, waiting <-chan struct{}) <-chan readResult {
+// startRead reads, waiting for a change, in the background, and returns the
+// channel of its result and the function that ends it, once the read has
+// begun to wait.
+func startRead(t *testing.T, src ntfs.Source, from int64, id uint64, waiting <-chan struct{}) (<-chan readResult, context.CancelFunc) {
 	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	done := make(chan readResult, 1)
 	go func() {
-		b, err := src.Read(context.Background(), from, id, wait)
+		b, err := src.Read(ctx, from, id, true)
 		done <- readResult{b, err}
 	}()
 	select {
@@ -545,18 +549,16 @@ func startRead(t *testing.T, src ntfs.Source, from int64, id uint64, wait time.D
 	case <-time.After(guard):
 		t.Fatal("Read never began to wait")
 	}
-	return done
+	return done, cancel
 }
 
 func TestReadWaits(t *testing.T) {
 	ctx := context.Background()
-	newVolume := func() (*ntfstest.Volume, *ntfstest.Clock, chan struct{}) {
-		clock := ntfstest.NewClock()
+	newVolume := func() (*ntfstest.Volume, chan struct{}) {
 		v := ntfstest.New()
-		v.Clock = clock
 		waiting := make(chan struct{}, 16)
 		v.OnWait = func() { waiting <- struct{}{} }
-		return v, clock, waiting
+		return v, waiting
 	}
 	receive := func(t *testing.T, done <-chan readResult) readResult {
 		t.Helper()
@@ -577,65 +579,70 @@ func TestReadWaits(t *testing.T) {
 		}
 	}
 
-	t.Run("times out empty", func(t *testing.T) {
-		v, clock, waiting := newVolume()
-		src := open(t, v)
-		j, _ := src.Journal(ctx)
-		done := startRead(t, src, j.Next, j.ID, time.Second, waiting)
-		notYet(t, done)
-		clock.Advance(time.Second)
-		r := receive(t, done)
-		if r.err != nil || len(r.b.Changes) != 0 || r.b.Next != j.Next {
-			t.Errorf("Read = %+v, %v, want nothing from %d", r.b, r.err, j.Next)
-		}
-	})
 	t.Run("returns as a change is written", func(t *testing.T) {
-		v, _, waiting := newVolume()
+		v, waiting := newVolume()
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
-		done := startRead(t, src, j.Next, j.ID, time.Second, waiting)
-		v.Create("a") // no clock moves: the record alone ends the wait
+		done, _ := startRead(t, src, j.Next, j.ID, waiting)
+		notYet(t, done)
+		v.Create("a")
 		r := receive(t, done)
 		if r.err != nil || len(r.b.Changes) == 0 || string(r.b.Changes[0].Name) != "a" {
 			t.Errorf("Read = %+v, %v", r.b, r.err)
 		}
 	})
 	t.Run("a write of data does not end it", func(t *testing.T) {
-		v, clock, waiting := newVolume()
+		v, waiting := newVolume()
 		v.Create("a")
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
-		done := startRead(t, src, j.Next, j.ID, time.Second, waiting)
+		done, _ := startRead(t, src, j.Next, j.ID, waiting)
 		v.Touch("a")
 		<-waiting // it looked, found nothing it asked for, and waits again
 		notYet(t, done)
-		clock.Advance(time.Second)
+		v.Create("b")
 		r := receive(t, done)
-		_, next, _ := v.Position()
-		if r.err != nil || len(r.b.Changes) != 0 || r.b.Next != next {
-			t.Errorf("Read = %+v, %v, want nothing, and the journal's end %d", r.b, r.err, next)
+		if r.err != nil || len(r.b.Changes) == 0 || string(r.b.Changes[0].Name) != "b" {
+			t.Errorf("Read = %+v, %v", r.b, r.err)
 		}
 	})
-	t.Run("does not wait when asked not to", func(t *testing.T) {
-		v, _, waiting := newVolume()
+	t.Run("ends with its context, and not another call", func(t *testing.T) {
+		v, waiting := newVolume()
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
-		b, err := src.Read(ctx, j.Next, j.ID, 0)
-		if err != nil || len(b.Changes) != 0 {
+		done, cancel := startRead(t, src, j.Next, j.ID, waiting)
+		other, _ := startRead(t, src, j.Next, j.ID, waiting)
+		cancel() // ends one of them: both were started with their own contexts
+		first := receive(t, done)
+		if !errors.Is(first.err, context.Canceled) || errors.Is(first.err, ntfs.ErrCursorLost) || errors.Is(first.err, ntfs.ErrClosed) {
+			t.Errorf("Read = %+v, %v, want the context's error", first.b, first.err)
+		}
+		notYet(t, other)
+		v.Create("a")
+		if r := receive(t, other); r.err != nil || len(r.b.Changes) == 0 {
+			t.Errorf("the other Read = %+v, %v", r.b, r.err)
+		}
+	})
+	t.Run("does not wait when told not to", func(t *testing.T) {
+		v, waiting := newVolume()
+		src := open(t, v)
+		j, _ := src.Journal(ctx)
+		b, err := src.Read(ctx, j.Next, j.ID, false)
+		if err != nil || len(b.Changes) != 0 || b.Next != j.Next {
 			t.Errorf("Read = %+v, %v", b, err)
 		}
 		select {
 		case <-waiting:
-			t.Error("Read waited for a wait of 0")
+			t.Error("Read waited when told not to")
 		default:
 		}
 	})
 	t.Run("returns what is there without waiting", func(t *testing.T) {
-		v, _, waiting := newVolume()
+		v, waiting := newVolume()
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
 		v.Create("a")
-		b, err := src.Read(ctx, j.Next, j.ID, time.Hour)
+		b, err := src.Read(ctx, j.Next, j.ID, true)
 		if err != nil || len(b.Changes) == 0 {
 			t.Errorf("Read = %+v, %v", b, err)
 		}
@@ -646,13 +653,28 @@ func TestReadWaits(t *testing.T) {
 		}
 	})
 	t.Run("a journal deleted while waiting", func(t *testing.T) {
-		v, _, waiting := newVolume()
+		v, waiting := newVolume()
 		src := open(t, v)
 		j, _ := src.Journal(ctx)
-		done := startRead(t, src, j.Next, j.ID, time.Hour, waiting)
+		done, _ := startRead(t, src, j.Next, j.ID, waiting)
 		v.DeleteJournal()
 		if r := receive(t, done); !errors.Is(r.err, ntfs.ErrCursorLost) {
 			t.Errorf("Read = %+v, %v, want ErrCursorLost", r.b, r.err)
+		}
+	})
+	t.Run("a done context is not waited for", func(t *testing.T) {
+		v, waiting := newVolume()
+		src := open(t, v)
+		j, _ := src.Journal(ctx)
+		done, cancel := context.WithCancel(ctx)
+		cancel()
+		if _, err := src.Read(done, j.Next, j.ID, true); !errors.Is(err, context.Canceled) {
+			t.Errorf("Read = %v", err)
+		}
+		select {
+		case <-waiting:
+			t.Error("Read began to wait with a done context")
+		default:
 		}
 	})
 }
@@ -666,18 +688,15 @@ func TestCloseEndsAWaitingRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	j, _ := src.Journal(context.Background())
-	done := startRead(t, src, j.Next, j.ID, time.Hour, waiting)
+	done, _ := startRead(t, src, j.Next, j.ID, waiting)
 
 	if err := src.Close(); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case r := <-done:
-		if r.err == nil {
-			t.Errorf("Read returned %+v without an error after Close", r.b)
-		}
-		if errors.Is(r.err, ntfs.ErrCursorLost) {
-			t.Errorf("Read after Close = %v: closing is not a lost cursor", r.err)
+		if !errors.Is(r.err, ntfs.ErrClosed) {
+			t.Errorf("Read after Close = %+v, %v, want ErrClosed", r.b, r.err)
 		}
 	case <-time.After(guard):
 		t.Fatal("Read is still waiting after Close")
@@ -687,7 +706,7 @@ func TestCloseEndsAWaitingRead(t *testing.T) {
 	if _, err := src.Journal(ctx); !errors.Is(err, ntfs.ErrClosed) {
 		t.Errorf("Journal after Close = %v, want ErrClosed", err)
 	}
-	if _, err := src.Read(ctx, j.Next, j.ID, 0); !errors.Is(err, ntfs.ErrClosed) {
+	if _, err := src.Read(ctx, j.Next, j.ID, false); !errors.Is(err, ntfs.ErrClosed) {
 		t.Errorf("Read after Close = %v, want ErrClosed", err)
 	}
 	if err := src.Enumerate(ctx, func(ntfs.Entry) error { return nil }); !errors.Is(err, ntfs.ErrClosed) {
@@ -725,11 +744,14 @@ func TestCloseWhileCalling(t *testing.T) {
 				case 0:
 					_, err = src.Journal(ctx)
 				case 1:
-					_, err = src.Read(ctx, j.Next, j.ID, time.Hour) // waits until Close
+					_, err = src.Read(ctx, j.Next, j.ID, true) // waits until Close
 				default:
 					err = src.Enumerate(ctx, func(ntfs.Entry) error { return nil })
 				}
 				if err != nil {
+					if !errors.Is(err, ntfs.ErrClosed) {
+						t.Errorf("a call ended with %v, want ErrClosed", err)
+					}
 					return
 				}
 			}
@@ -765,7 +787,7 @@ func TestRecordsOfVersion3(t *testing.T) {
 		if !found {
 			t.Errorf("V3 %v: the renamed file is not listed: %v", v3, paths)
 		}
-		b, err := src.Read(ctx, j.Next, j.ID, 0)
+		b, err := src.Read(ctx, j.Next, j.ID, false)
 		if err != nil || len(b.Changes) != 2 || string(b.Changes[0].Name) != "文件 😀.txt" || string(b.Changes[1].Name) != "b.txt" {
 			t.Errorf("V3 %v: Read = %+v, %v", v3, b, err)
 		}
