@@ -1,7 +1,7 @@
 // Package prefs is the settings window: the hotkey, login, language and
 // terminal on its General page, what the file index covers on its Search
-// page, the keywords, the history, and the updates and their channel. Each
-// change is saved as it is made, and applies at once.
+// page, the keywords, the history, the updates and their channel, and what
+// the app is. Each change is saved as it is made, and applies at once.
 // The welcome window of the first launch is here too: it shares the
 // hotkey's field and, on macOS, the choice of how the app reads the
 // folders the system protects.
@@ -86,8 +86,8 @@ type Deps struct {
 // on the main thread.
 type Prefs struct {
 	deps Deps
-	// Page is the page shown: "general", "search", "keywords", "history"
-	// or "updates".
+	// Page is the page shown: "general", "search", "keywords", "history",
+	// "updates" or "about".
 	Page *ui.Signal[string]
 	// DefaultRoots are the locations the index covers by default, which
 	// the app finds on a goroutine, and Status what the index has.
@@ -180,6 +180,7 @@ func (p *Prefs) View() {
 			ui.SidebarItem("keywords", nil, locales.SettingsKeywords())
 			ui.SidebarItem("history", nil, locales.SettingsHistory())
 			ui.SidebarItem("updates", nil, locales.SettingsUpdates())
+			ui.SidebarItem("about", nil, locales.SettingsAbout())
 		}).Label(locales.SettingsSectionsLabel).Style(side)
 		ui.Divider()
 		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
@@ -193,6 +194,8 @@ func (p *Prefs) View() {
 					ui.Column().Style(pane).Children(p.historyPage)
 				case "updates":
 					ui.Column().Style(pane).Children(p.updatesPage)
+				case "about":
+					ui.Column().Style(pane).Children(p.aboutPage)
 				default:
 					ui.Column().Style(pane).Children(p.generalPage)
 				}

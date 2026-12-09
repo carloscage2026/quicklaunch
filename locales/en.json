@@ -276,6 +276,10 @@
   "@settingsUpdates": {
     "description": "The page of the app's version, its updates and their channel."
   },
+  "settingsAbout": "About",
+  "@settingsAbout": {
+    "description": "The page saying what the app is, its version and license, with links to its website."
+  },
   "settingsHotkey": "Hotkey",
   "@settingsHotkey": {
     "description": "The label of the field recording the global shortcut that shows the panel."
@@ -598,6 +602,40 @@
   "errProgramQuery": "The query goes into the arguments, not the program.",
   "@errProgramQuery": {
     "description": "A form's error."
+  },
+  "aboutVersion": "Version {version}",
+  "@aboutVersion": {
+    "description": "Under the app's name on the About page.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.2.0-beta.1"
+      }
+    }
+  },
+  "aboutDevBuild": "Development build",
+  "@aboutDevBuild": {
+    "description": "Under the app's name on the About page, in a build made for development, which has no version."
+  },
+  "aboutTagline": "Find and open apps, files and folders from the keyboard.",
+  "@aboutTagline": {
+    "description": "What the app does, on the About page."
+  },
+  "aboutLicense": "Free and open source, under the MIT License. It collects no data about you.",
+  "@aboutLicense": {
+    "description": "Under the tagline on the About page. Keep the name of the license."
+  },
+  "aboutWebsite": "Website",
+  "@aboutWebsite": {
+    "description": "The button that opens the project's page on GitHub."
+  },
+  "aboutReleaseNotes": "Release Notes",
+  "@aboutReleaseNotes": {
+    "description": "The button that opens the list of the app's releases on GitHub."
+  },
+  "aboutReportIssue": "Report an Issue",
+  "@aboutReportIssue": {
+    "description": "The button that opens the project's issues on GitHub, to report a bug."
   },
   "trayOpenSettings": "Settings…",
   "@trayOpenSettings": {

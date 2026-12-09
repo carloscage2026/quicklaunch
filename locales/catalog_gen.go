@@ -887,6 +887,24 @@ func (msgs Messages) SettingsUpdates() string {
 	return Catalog.Format(msgs.locale, "settingsUpdates", nil)
 }
 
+// SettingsAbout says "About"
+// in the language the app shows.
+//
+// The page saying what the app is, its version and license, with links to
+// its website.
+func SettingsAbout() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAbout() })
+}
+
+// SettingsAbout says "About"
+// in the language of msgs.
+//
+// The page saying what the app is, its version and license, with links to
+// its website.
+func (msgs Messages) SettingsAbout() string {
+	return Catalog.Format(msgs.locale, "settingsAbout", nil)
+}
+
 // SettingsHotkey says "Hotkey"
 // in the language the app shows.
 //
@@ -1857,6 +1875,120 @@ func ErrProgramQuery() string {
 // A form's error.
 func (msgs Messages) ErrProgramQuery() string {
 	return Catalog.Format(msgs.locale, "errProgramQuery", nil)
+}
+
+// AboutVersion says "Version {version}"
+// in the language the app shows.
+//
+// Under the app's name on the About page.
+func AboutVersion(version string) string {
+	return i18n.Say(func(l string) string { return In(l).AboutVersion(version) })
+}
+
+// AboutVersion says "Version {version}"
+// in the language of msgs.
+//
+// Under the app's name on the About page.
+func (msgs Messages) AboutVersion(version string) string {
+	return Catalog.Format(msgs.locale, "aboutVersion", map[string]any{"version": version})
+}
+
+// AboutDevBuild says "Development build"
+// in the language the app shows.
+//
+// Under the app's name on the About page, in a build made for development,
+// which has no version.
+func AboutDevBuild() string {
+	return i18n.Say(func(l string) string { return In(l).AboutDevBuild() })
+}
+
+// AboutDevBuild says "Development build"
+// in the language of msgs.
+//
+// Under the app's name on the About page, in a build made for development,
+// which has no version.
+func (msgs Messages) AboutDevBuild() string {
+	return Catalog.Format(msgs.locale, "aboutDevBuild", nil)
+}
+
+// AboutTagline says "Find and open apps, files and folders from the keyboard."
+// in the language the app shows.
+//
+// What the app does, on the About page.
+func AboutTagline() string {
+	return i18n.Say(func(l string) string { return In(l).AboutTagline() })
+}
+
+// AboutTagline says "Find and open apps, files and folders from the keyboard."
+// in the language of msgs.
+//
+// What the app does, on the About page.
+func (msgs Messages) AboutTagline() string {
+	return Catalog.Format(msgs.locale, "aboutTagline", nil)
+}
+
+// AboutLicense says "Free and open source, under the MIT License. It collects no data about you."
+// in the language the app shows.
+//
+// Under the tagline on the About page. Keep the name of the license.
+func AboutLicense() string {
+	return i18n.Say(func(l string) string { return In(l).AboutLicense() })
+}
+
+// AboutLicense says "Free and open source, under the MIT License. It collects no data about you."
+// in the language of msgs.
+//
+// Under the tagline on the About page. Keep the name of the license.
+func (msgs Messages) AboutLicense() string {
+	return Catalog.Format(msgs.locale, "aboutLicense", nil)
+}
+
+// AboutWebsite says "Website"
+// in the language the app shows.
+//
+// The button that opens the project's page on GitHub.
+func AboutWebsite() string {
+	return i18n.Say(func(l string) string { return In(l).AboutWebsite() })
+}
+
+// AboutWebsite says "Website"
+// in the language of msgs.
+//
+// The button that opens the project's page on GitHub.
+func (msgs Messages) AboutWebsite() string {
+	return Catalog.Format(msgs.locale, "aboutWebsite", nil)
+}
+
+// AboutReleaseNotes says "Release Notes"
+// in the language the app shows.
+//
+// The button that opens the list of the app's releases on GitHub.
+func AboutReleaseNotes() string {
+	return i18n.Say(func(l string) string { return In(l).AboutReleaseNotes() })
+}
+
+// AboutReleaseNotes says "Release Notes"
+// in the language of msgs.
+//
+// The button that opens the list of the app's releases on GitHub.
+func (msgs Messages) AboutReleaseNotes() string {
+	return Catalog.Format(msgs.locale, "aboutReleaseNotes", nil)
+}
+
+// AboutReportIssue says "Report an Issue"
+// in the language the app shows.
+//
+// The button that opens the project's issues on GitHub, to report a bug.
+func AboutReportIssue() string {
+	return i18n.Say(func(l string) string { return In(l).AboutReportIssue() })
+}
+
+// AboutReportIssue says "Report an Issue"
+// in the language of msgs.
+//
+// The button that opens the project's issues on GitHub, to report a bug.
+func (msgs Messages) AboutReportIssue() string {
+	return Catalog.Format(msgs.locale, "aboutReportIssue", nil)
 }
 
 // TrayOpenSettings says "Settings…"

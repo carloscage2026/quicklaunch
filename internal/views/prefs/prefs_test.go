@@ -614,3 +614,35 @@ func TestUpdatesBackToReleases(t *testing.T) {
 		t.Errorf("signals read once, outside any binding, at %v", u)
 	}
 }
+
+func TestAboutPage(t *testing.T) {
+	f := newFixture(t, "darwin")
+	if err := f.tt.Click("About"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Quicklaunch", "Version 0.2.0"} {
+		if !f.tt.HasExactText(want) {
+			t.Errorf("texts %q, want %q", f.tt.Texts(), want)
+		}
+	}
+	if !f.tt.HasText("MIT License") {
+		t.Errorf("texts %q, want the license", f.tt.Texts())
+	}
+	for _, button := range []string{"Website", "Release Notes", "Report an Issue"} {
+		if err := f.tt.Click(button); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{homeURL, releasesURL, issuesURL}
+	if got := f.tt.OpenedURLs(); !slices.Equal(got, want) {
+		t.Errorf("opened %q, want %q", got, want)
+	}
+	f.tt.SetLocale("zh-Hans")
+	f.tt.Frame()
+	if !f.tt.HasExactText("版本 0.2.0") || !f.tt.HasExactText("报告问题") {
+		t.Errorf("in Chinese: texts %q", f.tt.Texts())
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
+	}
+}
