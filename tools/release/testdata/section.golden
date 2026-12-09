@@ -1,0 +1,20 @@
+## [0.2.0-beta.1] - 2026-05-01
+
+### Breaking Changes
+
+- drop the old settings file
+- **settings:** settings.json keeps the hotkey as "hotkey"; set it again.
+
+### Features
+
+- **search:** add pinyin initials matching
+- drop the old settings file
+- **calc:** show the value of arithmetic typed in the panel
+
+### Bug Fixes
+
+- **index:** skip junctions on Windows
+
+### Performance
+
+- **match:** avoid allocating in the ranking loop

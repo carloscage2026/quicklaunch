@@ -57,7 +57,10 @@ quicklaunch/
 │   ├── system/         系统调用的接口 Shell、真实实现 Desktop 和测试用的 Fake，以及文件监听
 │   ├── update/         更新通道：beta 开关告诉 updater 插件是否接收 prerelease；Updater 接口和测试用的 Fake
 │   └── views/          界面：panel（搜索面板）、prefs（设置窗口和首次启动的欢迎窗口）、icons（图标缓存）、theme（共享样式）
-├── tools/              开发工具：commitlint（提交信息校验），共享代码在 tools/internal
+├── tools/              开发工具：commitlint（提交信息校验）、release（发版），共享代码在 tools/internal
+├── scripts/            脚本：macos-selfsigned-cert.sh（生成 macOS 签名证书）
+├── docs/               文档：signing.md（签名、更新密钥和 CI 的 secrets）
+├── CHANGELOG.md        更新日志，由 tools/release 写入，更新窗口显示其中对应版本的段落
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
 ├── .github/            CI 工作流和 PR 模板
 └── .agents/skills/     MyGo 的 agent 技能，由 mygo init / install-skills 生成，不手改
@@ -217,3 +220,20 @@ go run ./tools/commitlint -range origin/main..HEAD   # 推送前检查分支上�
   - **Test**：macOS、Windows、Linux 上的 `go test ./...`，Linux 上再交叉编译三个平台。
   - **Commit messages**：PR 标题和 PR 里的每一条提交；推送到 `main` 时检查推送的提交。
 - 工作流的权限默认只有 `contents: read`。PR 标题等用户可控的内容只通过环境变量传给脚本，不直接写进 `run:`，防止脚本注入。
+
+## 版本与发布
+
+- 版本号遵循 SemVer：正式版 `X.Y.Z`，beta 是 `X.Y.Z-beta.N`。版本号只增不减、不重复使用，已经发布的 release 不删除。
+- beta 只用于还没发布正式版的 `X.Y.Z`，编号从 1 开始连续。`tools/release` 检查这些规则。
+- 发版在 `main` 上进行，已跟踪的文件不能有未提交的修改：
+
+  ```sh
+  go run ./tools/release --dry-run 0.2.0-beta.1   # 预览：要写入的 CHANGELOG 段落和要执行的 git 命令，不改任何东西
+  go run ./tools/release 0.2.0-beta.1             # 写 CHANGELOG.md，改 mygo.json 的版本，提交 chore(release): v0.2.0-beta.1，打附注 tag
+  go run ./tools/release notes 0.2.0-beta.1       # 输出这个版本的 CHANGELOG 段落，CI 用它写 release 说明
+  ```
+
+  工具不推送，只打印推送命令 `git push --atomic origin main v<版本>`。推送 tag 会触发发布，要先征得维护者同意。发布提交只改 `CHANGELOG.md` 和 `mygo.json`，由维护者直接推送到 `main`，所以 `main` 的保护规则要允许维护者绕过 PR。
+- CHANGELOG 的段落标题是 `## [0.2.0-beta.1] - 2026-05-01`，`mygo build` 从中取出更新窗口显示的更新说明。beta 收录上一个 tag 之后的提交；正式版收录上一个正式版之后的提交，因此包含其间各个 beta 的内容。
+- 只有 `feat`、`fix`、`perf` 和破坏性变更会写进 CHANGELOG，按 Breaking Changes、Features、Bug Fixes、Performance 分组，每条带上 scope。用户会读到这些 subject，所以要写给用户看。
+- 不要手改 `mygo.json` 的版本号和 CHANGELOG 里已有的段落；写错了就发下一个版本。
