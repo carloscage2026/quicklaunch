@@ -17,6 +17,7 @@ import (
 
 	"github.com/carloscage2026/quicklaunch/internal/fsutil"
 	"github.com/carloscage2026/quicklaunch/internal/match"
+	"github.com/carloscage2026/quicklaunch/internal/ntfs"
 )
 
 // progressEvery is how many entries a scan finds between progress
@@ -62,6 +63,11 @@ type Config struct {
 	// Reconcile is how often a root whose watch failed is compared with
 	// the disk, never when zero.
 	Reconcile time.Duration
+	// Volumes opens the NTFS volumes of drive roots, which are listed from
+	// their file tables, in seconds, rather than by walking their folders.
+	// nil keeps every root on the walk, and so does a root that Volumes
+	// cannot open.
+	Volumes ntfs.Provider
 }
 
 // Status is what the index is doing, for the panel to show.
@@ -535,10 +541,12 @@ func (x *Index) scanner(opts Options) *scanner {
 func (x *Index) runScan(j *work) {
 	start := time.Now()
 	x.cfg.OnChange()
-	tree, err := x.scanner(j.opts).scan(j.ctx, j.r.path, filepath.Base(j.r.path))
-	var seg *segment
-	if err == nil {
-		seg = pack(j.r.path, j.hash, tree)
+	seg, err := x.scanVolume(j)
+	if err == nil && seg == nil {
+		var tree *node
+		if tree, err = x.scanner(j.opts).scan(j.ctx, j.r.path, filepath.Base(j.r.path)); err == nil {
+			seg = pack(j.r.path, j.hash, tree)
+		}
 	}
 	x.mu.Lock()
 	if err != nil || j.ctx != x.ctx || !slices.Contains(x.roots, j.r) || j.r.hash != j.hash {
@@ -559,7 +567,7 @@ func (x *Index) runScan(j *work) {
 	}
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
-	slog.Info("index root scanned", "entries", len(seg.entries), "took", time.Since(start).Round(time.Millisecond), "heapMB", mem.HeapInuse>>20)
+	slog.Info("index root scanned", "entries", len(seg.entries), "ntfs", seg.ntfs != nil, "took", time.Since(start).Round(time.Millisecond), "heapMB", mem.HeapInuse>>20)
 	x.cfg.OnChange()
 }
 

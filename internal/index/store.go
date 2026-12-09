@@ -49,6 +49,10 @@ type segment struct {
 	entries []entry
 	// pinyin holds the reading of the entries with flagHan, by index.
 	pinyin map[int32]*match.Pinyin
+	// ntfs is what a segment listed from an NTFS volume's file table knows
+	// besides: the reference number of each entry, and where in the
+	// volume's journal it is as of. Nil for one made by walking folders.
+	ntfs *ntfsMeta
 }
 
 // snapshot is the index at one moment: a segment per root.

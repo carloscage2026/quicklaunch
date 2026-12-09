@@ -12,16 +12,19 @@ import (
 	"strings"
 
 	"github.com/carloscage2026/quicklaunch/internal/match"
+	"github.com/carloscage2026/quicklaunch/internal/ntfs"
 )
 
 // The snapshot file: the magic and the format's version, then each
 // segment (the hash of the options it was scanned with, its root, its text
-// and its entries), and the CRC-32 of all of it. A file of another version
-// or that fails its checks is ignored, as is a segment of other options,
-// and their roots are scanned again.
+// and its entries, and for one listed from an NTFS volume the volume's
+// journal and the reference number of each entry), and the CRC-32 of all of
+// it. A file of another version or that fails its checks is ignored, as is
+// a segment of other options, and their roots are scanned again. Version 3
+// added the NTFS block: the files of version 2 are not read.
 const (
 	snapshotMagic   = "QLIX"
-	snapshotVersion = 2
+	snapshotVersion = 3
 	entrySize       = 29 // the bytes of an entry in the file
 )
 
@@ -67,7 +70,10 @@ func rootHash(opts Options, goos, root string) [32]byte {
 func encode(segs []*segment) []byte {
 	size := len(snapshotMagic) + 4 + 4 + 4
 	for _, s := range segs {
-		size += 32 + 12 + len(s.root) + len(s.text) + len(s.entries)*entrySize
+		size += 32 + 12 + len(s.root) + len(s.text) + len(s.entries)*entrySize + 1
+		if s.ntfs != nil {
+			size += 24 + len(s.ntfs.frn)*8
+		}
 	}
 	b := make([]byte, 0, size)
 	b = append(b, snapshotMagic...)
@@ -89,6 +95,17 @@ func encode(segs []*segment) []byte {
 			b = binary.LittleEndian.AppendUint32(b, uint32(e.parent))
 			b = binary.LittleEndian.AppendUint32(b, uint32(e.end))
 			b = append(b, e.flags)
+		}
+		if m := s.ntfs; m != nil {
+			b = append(b, 1)
+			b = binary.LittleEndian.AppendUint64(b, m.journalID)
+			b = binary.LittleEndian.AppendUint64(b, m.serial)
+			b = binary.LittleEndian.AppendUint64(b, uint64(m.cursor))
+			for _, frn := range m.frn {
+				b = binary.LittleEndian.AppendUint64(b, frn)
+			}
+		} else {
+			b = append(b, 0)
 		}
 	}
 	return binary.LittleEndian.AppendUint32(b, crc32.ChecksumIEEE(b))
@@ -113,6 +130,13 @@ func (r *reader) take(n int) []byte {
 func (r *reader) u32() uint32 {
 	if b := r.take(4); b != nil {
 		return binary.LittleEndian.Uint32(b)
+	}
+	return 0
+}
+
+func (r *reader) u64() uint64 {
+	if b := r.take(8); b != nil {
+		return binary.LittleEndian.Uint64(b)
 	}
 	return 0
 }
@@ -163,6 +187,27 @@ func decode(data []byte) ([]*segment, error) {
 		if err := seg.check(); err != nil {
 			return nil, err
 		}
+		switch flag := r.take(1); {
+		case flag == nil:
+			return nil, ErrCorrupt
+		case flag[0] == 1:
+			m := &ntfsMeta{journalID: r.u64(), serial: r.u64(), cursor: int64(r.u64())}
+			frns := r.take(int(count) * 8)
+			if r.err != nil {
+				return nil, r.err
+			}
+			m.frn = make([]uint64, count)
+			for i := range m.frn {
+				m.frn[i] = binary.LittleEndian.Uint64(frns[i*8:])
+			}
+			m.byRecord = sortedByRecord(m.frn)
+			seg.ntfs = m
+			if err := seg.checkNTFS(); err != nil {
+				return nil, err
+			}
+		case flag[0] != 0:
+			return nil, ErrCorrupt
+		}
 		for i, e := range seg.entries {
 			if e.flags&flagHan != 0 {
 				seg.pinyin[int32(i)] = match.ToPinyin(seg.str(e.normOff, e.normLen))
@@ -211,6 +256,25 @@ func (s *segment) check() error {
 			if s.entries[c].parent != int32(i) {
 				return fmt.Errorf("%w: entry %d is not a child of %d", ErrCorrupt, c, i)
 			}
+		}
+	}
+	return nil
+}
+
+// checkNTFS makes sure the reference numbers of a decoded segment are those
+// of a volume's file table: the root folder's first, and none twice, as
+// each record is one file.
+func (s *segment) checkNTFS() error {
+	m := s.ntfs
+	if len(m.frn) != len(s.entries) || len(m.byRecord) != len(s.entries) {
+		return fmt.Errorf("%w: %d reference numbers for %d entries", ErrCorrupt, len(m.frn), len(s.entries))
+	}
+	if ntfs.RecordNumber(m.frn[0]) != ntfs.RootRecord {
+		return fmt.Errorf("%w: the root is not the volume's root folder", ErrCorrupt)
+	}
+	for k := 1; k < len(m.byRecord); k++ {
+		if recordOrder(m.frn[m.byRecord[k-1]], m.frn[m.byRecord[k]]) == 0 {
+			return fmt.Errorf("%w: two entries are of the record %d", ErrCorrupt, ntfs.RecordNumber(m.frn[m.byRecord[k]]))
 		}
 	}
 	return nil

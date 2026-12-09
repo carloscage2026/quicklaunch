@@ -33,6 +33,10 @@ type Options struct {
 	Closed []string
 	// Workers is how many folders a scan lists at once, 4 when zero.
 	Workers int
+	// NTFS says the user allows the fast path for Windows drives to ask for
+	// administrator rights, which shows a prompt. It does not change what a
+	// root takes, so a root scanned without it is not scanned again.
+	NTFS bool
 }
 
 // DefaultExcludeNames are the folders a search never needs to look into:
