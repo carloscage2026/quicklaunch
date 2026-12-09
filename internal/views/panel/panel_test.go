@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"slices"
 	"strings"
@@ -9,7 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/carloscage2026/quicklaunch/internal/actions"
 	"github.com/carloscage2026/quicklaunch/internal/search"
+	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 )
 
 // fixture is a panel over a fixed list of results, which records what it
@@ -23,6 +26,11 @@ type fixture struct {
 	searches chan request
 	opened   []string
 	hidden   int
+	// acted records the actions run, as "<action> <id>", changed the
+	// paths the panel said it changed, and actErr fails the actions.
+	acted   []string
+	changed []string
+	actErr  error
 }
 
 // request is a search the panel runs, waiting for its answer.
@@ -32,9 +40,9 @@ type request struct {
 }
 
 var testResults = []search.Result{
-	{ID: "app:safari", Kind: search.KindApp, Title: "Safari", Detail: "Applications"},
-	{ID: "app:slack", Kind: search.KindApp, Title: "Slack", Detail: "Applications"},
-	{ID: "path:/docs/spec.md", Kind: search.KindFile, Title: "spec.md", Detail: "~/docs"},
+	{ID: "app:safari", Kind: search.KindApp, Title: "Safari", Detail: "Applications", Path: "/Applications/Safari.app"},
+	{ID: "app:slack", Kind: search.KindApp, Title: "Slack", Detail: "Applications", Path: "/Applications/Slack.app"},
+	{ID: "path:/docs/spec.md", Kind: search.KindFile, Title: "spec.md", Detail: "~/docs", Path: "/docs/spec.md"},
 }
 
 // filter is what the fake search finds: the results whose titles hold q.
@@ -66,8 +74,14 @@ func newFixture(t *testing.T) *fixture {
 			}
 		},
 		Open: func(r search.Result) error { f.opened = append(f.opened, r.ID); return nil },
-		Hide: func() { f.hidden++ },
-		Icon: func(search.Result) *ui.Bitmap { return nil },
+		Act: func(id actions.ID, r search.Result) error {
+			f.acted = append(f.acted, string(id)+" "+r.ID)
+			return f.actErr
+		},
+		Changed: func(path string) { f.changed = append(f.changed, path) },
+		Hide:    func() { f.hidden++ },
+		Icon:    func(search.Result) *ui.Bitmap { return nil },
+		GOOS:    "darwin",
 	})
 	f.p.Hotkey.Set("Alt+Shift+Space")
 	f.tt = ui.NewTester(f.p.View, 680, 420)
@@ -91,14 +105,17 @@ func (f *fixture) settle(query string) {
 	f.tt.Frame()
 }
 
-// setLocale shows tt in the language of tag. MyGo v1.0.0-beta.7 keeps the
-// last language any tester was told in a package variable, and tells a
-// window of a change only when tag differs from it: a second tester asked
-// for zh-Hans would stay in English. Going through "en" first tells it.
-func setLocale(tt *ui.Tester, tag string) {
+// setLocale shows tt in the language of tag, and English again as the
+// test ends, for the tests after it. MyGo v1.0.0-beta.7 keeps the last
+// language any tester was told in a package variable, and tells a window
+// of a change only when tag differs from it: a second tester asked for
+// zh-Hans would stay in English. Going through "en" first tells it.
+func setLocale(t *testing.T, tt *ui.Tester, tag string) {
+	t.Helper()
 	tt.SetLocale("en")
 	tt.SetLocale(tag)
 	tt.Frame()
+	t.Cleanup(func() { tt.SetLocale("en") })
 }
 
 func (f *fixture) typeQuery(q string) {
@@ -196,7 +213,7 @@ func TestPanelIndexingFooter(t *testing.T) {
 	if !f.tt.HasExactText("Indexing files… 1 item") {
 		t.Errorf("texts %q with one item", f.tt.Texts())
 	}
-	setLocale(f.tt, "zh-Hans")
+	setLocale(t, f.tt, "zh-Hans")
 	if !f.tt.HasExactText("正在建立索引… 1 项") {
 		t.Errorf("texts in Chinese %q", f.tt.Texts())
 	}
@@ -226,7 +243,7 @@ func TestPanelFooterAndChinese(t *testing.T) {
 	if !f.tt.HasText("to show or hide") {
 		t.Errorf("texts %q, want the hotkey hint", f.tt.Texts())
 	}
-	setLocale(f.tt, "zh-Hans")
+	setLocale(t, f.tt, "zh-Hans")
 	if !f.tt.HasExactText("输入以搜索") || !f.tt.HasText("显示或隐藏") {
 		t.Errorf("texts in Chinese %q", f.tt.Texts())
 	}
@@ -240,6 +257,174 @@ func TestPanelReset(t *testing.T) {
 	f.settle("")
 	if f.p.Query.Peek() != "" || !f.tt.Focused("Search") {
 		t.Errorf("after Reset: query %q, search field focused %v", f.p.Query.Peek(), f.tt.Focused("Search"))
+	}
+}
+
+// menuItems returns the labels of the actions menu's items, as assistive
+// technology reads them.
+func menuItems(tt *ui.Tester) []string {
+	var out []string
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleMenuItem {
+			out = append(out, a.Name)
+		}
+	}
+	return out
+}
+
+func TestActionsMenu(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("spec")
+	f.tt.Key(0, ui.KeyTab)
+	want := []string{"Open", "Show in Finder", "Copy Path", "Open in Terminal", "Move to Trash"}
+	if got := menuItems(f.tt); !slices.Equal(got, want) {
+		t.Fatalf("menu %q, want %q", got, want)
+	}
+	if !f.tt.Focused("Search") {
+		t.Error("the search field lost the keyboard to the menu")
+	}
+	f.tt.Key(0, ui.KeyDown)
+	f.tt.Key(0, ui.KeyDown)
+	f.tt.Key(0, ui.KeyDown)
+	f.tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(f.acted, []string{"terminal path:/docs/spec.md"}) || f.hidden != 1 {
+		t.Errorf("acted %q, hidden %d times; want the terminal, the panel hidden", f.acted, f.hidden)
+	}
+	if got := menuItems(f.tt); len(got) != 0 {
+		t.Errorf("the menu stayed open: %q", got)
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
+	}
+}
+
+func TestActionsMenuOfAnApp(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("safari")
+	f.tt.Key(theme.Primary, ui.KeyK)
+	if got, want := menuItems(f.tt), []string{"Open", "Show in Finder", "Copy Path"}; !slices.Equal(got, want) {
+		t.Errorf("menu of an app %q, want %q", got, want)
+	}
+	if err := f.tt.Click("Show in Finder"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.acted, []string{"reveal app:safari"}) {
+		t.Errorf("acted %q", f.acted)
+	}
+}
+
+func TestEscapeClosesMenuFirst(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("spec")
+	f.tt.Key(0, ui.KeyTab)
+	f.tt.Key(0, ui.KeyEscape)
+	if len(menuItems(f.tt)) != 0 || f.p.Query.Peek() != "spec" || f.hidden != 0 {
+		t.Errorf("after Escape: menu %q, query %q, hidden %d", menuItems(f.tt), f.p.Query.Peek(), f.hidden)
+	}
+	f.tt.Key(0, ui.KeyTab)
+	f.tt.Key(0, ui.KeyTab) // Tab again closes it too
+	if len(menuItems(f.tt)) != 0 {
+		t.Errorf("a second Tab left the menu open: %q", menuItems(f.tt))
+	}
+	f.tt.Key(0, ui.KeyTab)
+	f.typeQuery("x") // typing goes on, and closes the menu
+	if len(menuItems(f.tt)) != 0 {
+		t.Errorf("typing left the menu open: %q", menuItems(f.tt))
+	}
+}
+
+func TestCopyPathAndReveal(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("spec")
+	f.tt.Key(theme.Primary|ui.Shift, ui.KeyC)
+	f.tt.Frame()
+	if got := f.tt.Clipboard(); got != "/docs/spec.md" {
+		t.Errorf("clipboard %q", got)
+	}
+	if !f.tt.HasExactText("Path copied") || f.hidden != 0 {
+		t.Errorf("texts %q, hidden %d: want a toast, the panel kept", f.tt.Texts(), f.hidden)
+	}
+	f.tt.Key(theme.Primary, ui.KeyEnter)
+	if !slices.Equal(f.acted, []string{"reveal path:/docs/spec.md"}) || len(f.opened) != 0 {
+		t.Errorf("Cmd+Enter acted %q, opened %q", f.acted, f.opened)
+	}
+}
+
+func TestTrashAsksFirst(t *testing.T) {
+	f := newFixture(t)
+	f.typeQuery("spec")
+	f.tt.Key(0, ui.KeyTab)
+	if err := f.tt.Click("Move to Trash"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Move “spec.md” to the Trash?") {
+		t.Fatalf("texts %q, want the question", f.tt.Texts())
+	}
+	if err := f.tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.acted) != 0 || f.tt.HasText("to the Trash?") {
+		t.Errorf("Cancel acted %q; texts %q", f.acted, f.tt.Texts())
+	}
+	if !f.tt.Focused("Search") {
+		t.Error("the search field did not get the keyboard back")
+	}
+
+	// Escape closes the alert alone: the query stays.
+	f.tt.Key(0, ui.KeyTab)
+	if err := f.tt.Click("Move to Trash"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Key(0, ui.KeyEscape)
+	if f.tt.HasText("to the Trash?") || f.p.Query.Peek() != "spec" || len(f.acted) != 0 {
+		t.Errorf("Escape: texts %q, query %q, acted %q", f.tt.Texts(), f.p.Query.Peek(), f.acted)
+	}
+
+	f.tt.Key(0, ui.KeyTab)
+	if err := f.tt.Click("Move to Trash"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.tt.Click("Move to Trash"); err != nil { // the alert's button
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.acted, []string{"trash path:/docs/spec.md"}) || !slices.Equal(f.changed, []string{"/docs/spec.md"}) {
+		t.Errorf("acted %q, changed %q", f.acted, f.changed)
+	}
+	if !f.tt.HasExactText("Moved to the Trash") || f.hidden != 0 {
+		t.Errorf("texts %q, hidden %d", f.tt.Texts(), f.hidden)
+	}
+}
+
+func TestActionFailure(t *testing.T) {
+	f := newFixture(t)
+	f.actErr = errors.New("trash /docs/spec.md: no trash on this volume")
+	f.typeQuery("spec")
+	f.tt.Key(0, ui.KeyTab)
+	if err := f.tt.Click("Move to Trash"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.tt.Click("Move to Trash"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("That didn't work: trash <path>: no trash on this volume") || len(f.changed) != 0 {
+		t.Errorf("texts %q, changed %q", f.tt.Texts(), f.changed)
+	}
+}
+
+func TestActionsInChinese(t *testing.T) {
+	f := newFixture(t)
+	setLocale(t, f.tt, "zh-Hans")
+	if err := f.tt.Focus("搜索"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Type("spec")
+	f.settle("spec")
+	f.tt.Key(0, ui.KeyTab)
+	if got, want := menuItems(f.tt), []string{"打开", "在访达中显示", "复制路径", "在终端中打开", "移到废纸篓"}; !slices.Equal(got, want) {
+		t.Errorf("menu in Chinese %q, want %q", got, want)
+	}
+	if got := ActionLabel(actions.Trash, "windows"); got != "移到回收站" {
+		t.Errorf("Windows' trash in Chinese = %q", got)
 	}
 }
 

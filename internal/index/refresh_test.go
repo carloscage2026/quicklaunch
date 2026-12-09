@@ -247,7 +247,8 @@ func waitFor(t *testing.T, x *Index, cond func() bool) {
 func TestHintOfPath(t *testing.T) {
 	root := t.TempDir()
 	makeTree(t, root, "docs/a.txt")
-	x, _ := watched(t, root, Config{})
+	// A debounce no test waits for: Hint does not wait for it.
+	x, _ := watched(t, root, Config{Debounce: time.Hour})
 	if err := os.Remove(filepath.Join(root, "docs", "a.txt")); err != nil {
 		t.Fatal(err)
 	}

@@ -44,9 +44,9 @@
       }
     }
   },
-  "panelHintKeys": "↑↓ Choose   ↵ Open   esc Close",
-  "@panelHintKeys": {
-    "description": "The footer of the panel: the keys that choose, open and close. Keep the key symbols."
+  "panelHintActions": "↑↓ Choose   ↵ Open   ⇥ Actions   esc Close",
+  "@panelHintActions": {
+    "description": "The footer of the panel: the keys that choose, open, show the actions and close. Keep the key symbols."
   },
   "kindApp": "App",
   "@kindApp": {
@@ -59,6 +59,88 @@
   "kindFile": "File",
   "@kindFile": {
     "description": "The tag of a result that is a file."
+  },
+  "panelActionsLabel": "Actions",
+  "@panelActionsLabel": {
+    "description": "The accessible name of the menu of what can be done with the chosen result."
+  },
+  "actionOpen": "Open",
+  "@actionOpen": {
+    "description": "Action: open the file or folder with its default app, or launch the app."
+  },
+  "actionReveal": "{os, select, darwin {Show in Finder} windows {Show in Explorer} other {Show in Folder}}",
+  "@actionReveal": {
+    "description": "Action: show the result selected in its folder, in the system's file manager.",
+    "placeholders": {
+      "os": {
+        "type": "String",
+        "example": "darwin"
+      }
+    }
+  },
+  "actionCopyPath": "Copy Path",
+  "@actionCopyPath": {
+    "description": "Action: put the result's path on the clipboard."
+  },
+  "actionTerminal": "Open in Terminal",
+  "@actionTerminal": {
+    "description": "Action: open a terminal in the folder, or in the folder of the file."
+  },
+  "actionTrash": "{os, select, windows {Move to Recycle Bin} other {Move to Trash}}",
+  "@actionTrash": {
+    "description": "Action: move the file or folder to the trash, after asking.",
+    "placeholders": {
+      "os": {
+        "type": "String",
+        "example": "darwin"
+      }
+    }
+  },
+  "trashConfirmTitle": "{os, select, windows {Move “{name}” to the Recycle Bin?} other {Move “{name}” to the Trash?}}",
+  "@trashConfirmTitle": {
+    "description": "The title of the alert that asks before moving a file to the trash.",
+    "placeholders": {
+      "os": {
+        "type": "String",
+        "example": "darwin"
+      },
+      "name": {
+        "type": "String",
+        "example": "report.pdf"
+      }
+    }
+  },
+  "trashConfirmMessage": "You can put it back from there.",
+  "@trashConfirmMessage": {
+    "description": "The message of the alert that asks before moving a file to the trash."
+  },
+  "trashCancel": "Cancel",
+  "@trashCancel": {
+    "description": "The button that keeps the file where it is."
+  },
+  "toastCopied": "Path copied",
+  "@toastCopied": {
+    "description": "A short message once the path of a result is on the clipboard."
+  },
+  "toastTrashed": "{os, select, windows {Moved to the Recycle Bin} other {Moved to the Trash}}",
+  "@toastTrashed": {
+    "description": "A short message once a file was moved to the trash.",
+    "placeholders": {
+      "os": {
+        "type": "String",
+        "example": "darwin"
+      }
+    }
+  },
+  "toastActionFailed": "That didn't work: {reason}",
+  "@toastActionFailed": {
+    "description": "A short message when an action failed, with the system's reason.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "the file is on a network share"
+      }
+    }
   },
   "trayOpen": "Open Quicklaunch",
   "@trayOpen": {

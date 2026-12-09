@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/carloscage2026/quicklaunch/internal/actions"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 	"github.com/carloscage2026/quicklaunch/locales"
@@ -24,8 +25,16 @@ type Deps struct {
 	// Open runs a result's default action: it launches an app, or opens a
 	// file or a folder.
 	Open func(r search.Result) error
+	// Act runs the other actions of a result: Reveal, Terminal and Trash.
+	// The panel copies paths itself.
+	Act func(id actions.ID, r search.Result) error
+	// Changed, when set, is told the path of a file the panel moved to the
+	// trash, for the index to drop it.
+	Changed func(path string)
 	// Hide hides the panel.
 	Hide func()
+	// GOOS is the system whose actions and names the panel shows.
+	GOOS string
 	// Icon returns a result's icon, nil for none. It runs on the main
 	// thread as rows show, and should keep what it drew.
 	Icon func(r search.Result) *ui.Bitmap
@@ -51,7 +60,15 @@ type Panel struct {
 	gen    *ui.Signal[int]
 	chosen *ui.Signal[string] // the ID of the result Enter opens
 
+	// The actions menu of the chosen result, and the alert that asks
+	// before moving a result to the trash.
+	menuOpen    *ui.Signal[bool]
+	menuChosen  *ui.Signal[actions.ID]
+	trashOpen   *ui.Signal[bool]
+	trashTarget *ui.Signal[search.Result]
+
 	// Made by View.
+	ctx     *ui.Context
 	results *ui.Async[[]search.Result]
 	input   ui.Element
 	list    *ui.ListElement[search.Result, string]
@@ -67,6 +84,11 @@ func New(deps Deps) *Panel {
 		Indexing: ui.NewSignal(-1),
 		gen:      ui.NewSignal(0),
 		chosen:   ui.NewSignal(""),
+
+		menuOpen:    ui.NewSignal(false),
+		menuChosen:  ui.NewSignal(actions.ID("")),
+		trashOpen:   ui.NewSignal(false),
+		trashTarget: ui.NewSignal(search.Result{}),
 	}
 }
 
@@ -74,9 +96,11 @@ func New(deps Deps) *Panel {
 // results come from changed.
 func (p *Panel) Refresh() { p.gen.Update(func(n int) int { return n + 1 }) }
 
-// Reset empties the search field and gives it the keyboard, as the panel
-// shows.
+// Reset empties the search field and gives it the keyboard, and closes
+// the actions menu, as the panel shows.
 func (p *Panel) Reset() {
+	p.menuOpen.Set(false)
+	p.trashOpen.Set(false)
 	p.Query.Set("")
 	p.input.Focus()
 }
@@ -101,6 +125,7 @@ var (
 // View makes the panel's content. It runs once, as the panel is made.
 func (p *Panel) View() {
 	c := ui.Current()
+	p.ctx = c
 	type key struct {
 		query string
 		gen   int
@@ -125,18 +150,24 @@ func (p *Panel) View() {
 		}
 		return s.Attr{}
 	}))
+	// The search field has the keyboard while the panel shows: it sees the
+	// keys first (textKey), and the window's shortcuts take them while
+	// another element has the focus, as the list after a click.
 	ui.Shortcut(0, ui.KeyEscape, p.escape)
 	ui.Shortcut(0, ui.KeyDown, func() { p.move(1) })
 	ui.Shortcut(0, ui.KeyUp, func() { p.move(-1) })
-	ui.Shortcut(0, ui.KeyEnter, p.open)
+	ui.Shortcut(0, ui.KeyEnter, p.enter)
+	ui.Shortcut(theme.Primary, ui.KeyEnter, func() { p.runAction(actions.Reveal) })
+	ui.Shortcut(theme.Primary|ui.Shift, ui.KeyC, func() { p.runAction(actions.CopyPath) })
+	ui.Shortcut(theme.Primary, ui.KeyK, p.toggleMenu)
 
 	ui.Column().Style(theme.Fill).Children(func() {
 		ui.Row().Style(searchRow).Children(func() {
 			ui.Icon(searchIcon).Style(glass)
 			// The field takes Enter while it has the keyboard, before the
 			// window's shortcut.
-			p.input = ui.TextInput(p.Query).Placeholder(locales.PanelPlaceholder).OnSubmit(p.open).
-				Label(locales.PanelSearchLabel).Style(field)
+			p.input = ui.TextInput(p.Query).Placeholder(locales.PanelPlaceholder).OnSubmit(p.enter).
+				OnTextKey(p.textKey).Label(locales.PanelSearchLabel).Style(field)
 		})
 		ui.Divider()
 		ui.Box().Style(resultsBox).Children(func() {
@@ -147,6 +178,7 @@ func (p *Panel) View() {
 			ui.Show(func() bool { return len(results()) == 0 }, func() {
 				ui.Text(p.emptyText).Style(empty)
 			})
+			p.actionsMenu()
 		})
 		ui.Divider()
 		ui.Row().Style(footer).Children(func() {
@@ -154,10 +186,36 @@ func (p *Panel) View() {
 			ui.Show(func() bool { return p.Indexing.Get() >= 0 }, func() {
 				ui.Text(func() string { return locales.PanelIndexing(p.Indexing.Get()) }).Style(theme.Hint)
 			}, func() {
-				ui.Text(locales.PanelHintKeys).Style(theme.Hint)
+				ui.Text(locales.PanelHintActions).Style(theme.Hint)
 			})
 		})
 	})
+	p.trashAlert()
+}
+
+// textKey takes the keys of the search field that are the panel's: Tab
+// for the actions, and the shortcuts with Command (Control elsewhere),
+// before the field moves the focus or edits with them.
+func (p *Panel) textKey(k ui.TextKey) bool {
+	switch {
+	case k.Key == ui.KeyTab && k.Mods == 0:
+		p.toggleMenu()
+	case k.Key == ui.KeyEnter && k.Mods == theme.Primary:
+		p.runAction(actions.Reveal)
+	case k.Key == ui.KeyC && k.Mods == theme.Primary|ui.Shift:
+		p.runAction(actions.CopyPath)
+	case k.Key == ui.KeyK && k.Mods == theme.Primary:
+		p.toggleMenu()
+	case (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && k.Mods == 0:
+		by := 1
+		if k.Key == ui.KeyUp {
+			by = -1
+		}
+		p.move(by)
+	default:
+		return false
+	}
+	return true
 }
 
 // followResults chooses the first result as the query changes, and keeps
@@ -167,6 +225,9 @@ func (p *Panel) followResults(results func() []search.Result) {
 	ui.WatchFunc(results, func(rs, _ []search.Result) {
 		query := p.Query.Peek()
 		keep := query == lastQuery && slices.ContainsFunc(rs, func(r search.Result) bool { return r.ID == p.chosen.Peek() })
+		if query != lastQuery {
+			p.menuOpen.Set(false) // the actions were the result's before
+		}
 		lastQuery = query
 		switch {
 		case keep:
@@ -242,8 +303,35 @@ func (p *Panel) chosenIndex(rs []search.Result) int {
 	return slices.IndexFunc(rs, func(r search.Result) bool { return r.ID == id })
 }
 
-// move chooses the result by rows from the chosen one.
+// chosenResult returns the result Enter acts on. In a binding, it follows
+// the choice and the results.
+func (p *Panel) chosenResult() (search.Result, bool) {
+	rs := p.results.Peek()
+	id := p.chosen.Get()
+	i := slices.IndexFunc(rs, func(r search.Result) bool { return r.ID == id })
+	if i < 0 {
+		return search.Result{}, false
+	}
+	return rs[i], true
+}
+
+// enter runs the chosen action while the actions menu is open, and opens
+// the chosen result otherwise.
+func (p *Panel) enter() {
+	if p.menuOpen.Peek() {
+		p.runAction(p.menuChosen.Peek())
+		return
+	}
+	p.open()
+}
+
+// move chooses the result by rows from the chosen one, or the action
+// while the actions menu is open.
 func (p *Panel) move(by int) {
+	if p.menuOpen.Peek() {
+		p.moveMenu(by)
+		return
+	}
 	rs := p.results.Peek()
 	if len(rs) == 0 {
 		return
@@ -269,8 +357,13 @@ func (p *Panel) open() {
 	}
 }
 
-// escape empties the query, or hides the panel when it is empty.
+// escape closes the actions menu, or empties the query, or hides the
+// panel when it is empty.
 func (p *Panel) escape() {
+	if p.menuOpen.Peek() {
+		p.menuOpen.Set(false)
+		return
+	}
 	if p.Query.Peek() != "" {
 		p.Query.Set("")
 		return

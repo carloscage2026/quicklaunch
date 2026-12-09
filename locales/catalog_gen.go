@@ -168,22 +168,22 @@ func (msgs Messages) PanelHintToggle(keys string) string {
 	return Catalog.Format(msgs.locale, "panelHintToggle", map[string]any{"keys": keys})
 }
 
-// PanelHintKeys says "↑↓ Choose   ↵ Open   esc Close"
+// PanelHintActions says "↑↓ Choose   ↵ Open   ⇥ Actions   esc Close"
 // in the language the app shows.
 //
-// The footer of the panel: the keys that choose, open and close. Keep the
-// key symbols.
-func PanelHintKeys() string {
-	return i18n.Say(func(l string) string { return In(l).PanelHintKeys() })
+// The footer of the panel: the keys that choose, open, show the actions and
+// close. Keep the key symbols.
+func PanelHintActions() string {
+	return i18n.Say(func(l string) string { return In(l).PanelHintActions() })
 }
 
-// PanelHintKeys says "↑↓ Choose   ↵ Open   esc Close"
+// PanelHintActions says "↑↓ Choose   ↵ Open   ⇥ Actions   esc Close"
 // in the language of msgs.
 //
-// The footer of the panel: the keys that choose, open and close. Keep the
-// key symbols.
-func (msgs Messages) PanelHintKeys() string {
-	return Catalog.Format(msgs.locale, "panelHintKeys", nil)
+// The footer of the panel: the keys that choose, open, show the actions and
+// close. Keep the key symbols.
+func (msgs Messages) PanelHintActions() string {
+	return Catalog.Format(msgs.locale, "panelHintActions", nil)
 }
 
 // KindApp says "App"
@@ -232,6 +232,202 @@ func KindFile() string {
 // The tag of a result that is a file.
 func (msgs Messages) KindFile() string {
 	return Catalog.Format(msgs.locale, "kindFile", nil)
+}
+
+// PanelActionsLabel says "Actions"
+// in the language the app shows.
+//
+// The accessible name of the menu of what can be done with the chosen
+// result.
+func PanelActionsLabel() string {
+	return i18n.Say(func(l string) string { return In(l).PanelActionsLabel() })
+}
+
+// PanelActionsLabel says "Actions"
+// in the language of msgs.
+//
+// The accessible name of the menu of what can be done with the chosen
+// result.
+func (msgs Messages) PanelActionsLabel() string {
+	return Catalog.Format(msgs.locale, "panelActionsLabel", nil)
+}
+
+// ActionOpen says "Open"
+// in the language the app shows.
+//
+// Action: open the file or folder with its default app, or launch the app.
+func ActionOpen() string {
+	return i18n.Say(func(l string) string { return In(l).ActionOpen() })
+}
+
+// ActionOpen says "Open"
+// in the language of msgs.
+//
+// Action: open the file or folder with its default app, or launch the app.
+func (msgs Messages) ActionOpen() string {
+	return Catalog.Format(msgs.locale, "actionOpen", nil)
+}
+
+// ActionReveal says "{os, select, darwin {Show in Finder} windows {Show in Explorer} other {Show in Folder}}"
+// in the language the app shows.
+//
+// Action: show the result selected in its folder, in the system's file
+// manager.
+func ActionReveal(os string) string {
+	return i18n.Say(func(l string) string { return In(l).ActionReveal(os) })
+}
+
+// ActionReveal says "{os, select, darwin {Show in Finder} windows {Show in Explorer} other {Show in Folder}}"
+// in the language of msgs.
+//
+// Action: show the result selected in its folder, in the system's file
+// manager.
+func (msgs Messages) ActionReveal(os string) string {
+	return Catalog.Format(msgs.locale, "actionReveal", map[string]any{"os": os})
+}
+
+// ActionCopyPath says "Copy Path"
+// in the language the app shows.
+//
+// Action: put the result's path on the clipboard.
+func ActionCopyPath() string {
+	return i18n.Say(func(l string) string { return In(l).ActionCopyPath() })
+}
+
+// ActionCopyPath says "Copy Path"
+// in the language of msgs.
+//
+// Action: put the result's path on the clipboard.
+func (msgs Messages) ActionCopyPath() string {
+	return Catalog.Format(msgs.locale, "actionCopyPath", nil)
+}
+
+// ActionTerminal says "Open in Terminal"
+// in the language the app shows.
+//
+// Action: open a terminal in the folder, or in the folder of the file.
+func ActionTerminal() string {
+	return i18n.Say(func(l string) string { return In(l).ActionTerminal() })
+}
+
+// ActionTerminal says "Open in Terminal"
+// in the language of msgs.
+//
+// Action: open a terminal in the folder, or in the folder of the file.
+func (msgs Messages) ActionTerminal() string {
+	return Catalog.Format(msgs.locale, "actionTerminal", nil)
+}
+
+// ActionTrash says "{os, select, windows {Move to Recycle Bin} other {Move to Trash}}"
+// in the language the app shows.
+//
+// Action: move the file or folder to the trash, after asking.
+func ActionTrash(os string) string {
+	return i18n.Say(func(l string) string { return In(l).ActionTrash(os) })
+}
+
+// ActionTrash says "{os, select, windows {Move to Recycle Bin} other {Move to Trash}}"
+// in the language of msgs.
+//
+// Action: move the file or folder to the trash, after asking.
+func (msgs Messages) ActionTrash(os string) string {
+	return Catalog.Format(msgs.locale, "actionTrash", map[string]any{"os": os})
+}
+
+// TrashConfirmTitle says "{os, select, windows {Move “{name}” to the Recycle Bin?} other {Move “{name}” to the Trash?}}"
+// in the language the app shows.
+//
+// The title of the alert that asks before moving a file to the trash.
+func TrashConfirmTitle(os string, name string) string {
+	return i18n.Say(func(l string) string { return In(l).TrashConfirmTitle(os, name) })
+}
+
+// TrashConfirmTitle says "{os, select, windows {Move “{name}” to the Recycle Bin?} other {Move “{name}” to the Trash?}}"
+// in the language of msgs.
+//
+// The title of the alert that asks before moving a file to the trash.
+func (msgs Messages) TrashConfirmTitle(os string, name string) string {
+	return Catalog.Format(msgs.locale, "trashConfirmTitle", map[string]any{"os": os, "name": name})
+}
+
+// TrashConfirmMessage says "You can put it back from there."
+// in the language the app shows.
+//
+// The message of the alert that asks before moving a file to the trash.
+func TrashConfirmMessage() string {
+	return i18n.Say(func(l string) string { return In(l).TrashConfirmMessage() })
+}
+
+// TrashConfirmMessage says "You can put it back from there."
+// in the language of msgs.
+//
+// The message of the alert that asks before moving a file to the trash.
+func (msgs Messages) TrashConfirmMessage() string {
+	return Catalog.Format(msgs.locale, "trashConfirmMessage", nil)
+}
+
+// TrashCancel says "Cancel"
+// in the language the app shows.
+//
+// The button that keeps the file where it is.
+func TrashCancel() string {
+	return i18n.Say(func(l string) string { return In(l).TrashCancel() })
+}
+
+// TrashCancel says "Cancel"
+// in the language of msgs.
+//
+// The button that keeps the file where it is.
+func (msgs Messages) TrashCancel() string {
+	return Catalog.Format(msgs.locale, "trashCancel", nil)
+}
+
+// ToastCopied says "Path copied"
+// in the language the app shows.
+//
+// A short message once the path of a result is on the clipboard.
+func ToastCopied() string {
+	return i18n.Say(func(l string) string { return In(l).ToastCopied() })
+}
+
+// ToastCopied says "Path copied"
+// in the language of msgs.
+//
+// A short message once the path of a result is on the clipboard.
+func (msgs Messages) ToastCopied() string {
+	return Catalog.Format(msgs.locale, "toastCopied", nil)
+}
+
+// ToastTrashed says "{os, select, windows {Moved to the Recycle Bin} other {Moved to the Trash}}"
+// in the language the app shows.
+//
+// A short message once a file was moved to the trash.
+func ToastTrashed(os string) string {
+	return i18n.Say(func(l string) string { return In(l).ToastTrashed(os) })
+}
+
+// ToastTrashed says "{os, select, windows {Moved to the Recycle Bin} other {Moved to the Trash}}"
+// in the language of msgs.
+//
+// A short message once a file was moved to the trash.
+func (msgs Messages) ToastTrashed(os string) string {
+	return Catalog.Format(msgs.locale, "toastTrashed", map[string]any{"os": os})
+}
+
+// ToastActionFailed says "That didn't work: {reason}"
+// in the language the app shows.
+//
+// A short message when an action failed, with the system's reason.
+func ToastActionFailed(reason string) string {
+	return i18n.Say(func(l string) string { return In(l).ToastActionFailed(reason) })
+}
+
+// ToastActionFailed says "That didn't work: {reason}"
+// in the language of msgs.
+//
+// A short message when an action failed, with the system's reason.
+func (msgs Messages) ToastActionFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "toastActionFailed", map[string]any{"reason": reason})
 }
 
 // TrayOpen says "Open Quicklaunch"

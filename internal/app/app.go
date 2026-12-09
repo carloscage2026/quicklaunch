@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -80,7 +81,7 @@ type App struct {
 // mygo.App.Run, and Ready once the app is ready.
 func New() (*App, error) {
 	shell := system.Desktop{}
-	a := &App{shell: shell, actions: actions.Runner{Shell: shell}, perms: permissions.System{}}
+	a := &App{shell: shell, actions: actions.Runner{Shell: shell, GOOS: runtime.GOOS}, perms: permissions.System{}}
 	dir, err := mygo.App.Path(mygo.PathLogs)
 	if err != nil {
 		return nil, err
@@ -128,10 +129,13 @@ func (a *App) Ready() {
 	a.engine = search.NewEngine(search.DefaultLimit, a.apps, files.New(a.index, a.home))
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)
 	a.panel = panel.New(panel.Deps{
-		Search: a.engine.Search,
-		Open:   a.actions.Open,
-		Hide:   a.HidePanel,
-		Icon:   a.icons.For,
+		Search:  a.engine.Search,
+		Open:    a.actions.Open,
+		Act:     a.act,
+		Changed: a.index.Hint,
+		Hide:    a.HidePanel,
+		Icon:    a.icons.For,
+		GOOS:    runtime.GOOS,
 	})
 	a.panelWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "Quicklaunch",
@@ -176,6 +180,19 @@ func (a *App) Ready() {
 	if !mygo.App.WasOpenedAtLogin() {
 		a.ShowPanel() // started by the user: show what it does
 	}
+}
+
+// act runs an action of the panel's on a result.
+func (a *App) act(id actions.ID, r search.Result) error {
+	switch id {
+	case actions.Reveal:
+		return a.actions.Reveal(r)
+	case actions.Terminal:
+		return a.actions.OpenTerminal(r)
+	case actions.Trash:
+		return a.actions.Trash(r)
+	}
+	return fmt.Errorf("app: no action %q", id)
 }
 
 // ShowPanel shows the panel on the display with the pointer, a third of

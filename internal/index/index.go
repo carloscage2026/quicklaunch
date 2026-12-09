@@ -86,9 +86,10 @@ type root struct {
 	hash             [32]byte
 	needScan, closed bool
 	// pending are the folders hinted at since the last refresh, and deep
-	// asks a look at all the folders.
-	pending map[string]bool
-	deep    bool
+	// asks a look at all the folders. urgent has the next refresh run at
+	// once, for a change the app made itself.
+	pending      map[string]bool
+	deep, urgent bool
 	// firstHint and lastHint are when the pending hints came, and
 	// lastRefresh and lastDeep when the root was last refreshed: they time
 	// the debouncing.
@@ -319,8 +320,8 @@ func (x *Index) hint(r *root, dirs []string) {
 }
 
 // Hint tells the index that what is in the folder at path changed, as the
-// app moved a file of it to the trash: it looks at it again soon, whether
-// a watch tells it or not.
+// app moved a file of it to the trash: it looks at it again at once,
+// whether a watch tells it or not.
 func (x *Index) Hint(path string) {
 	x.mu.Lock()
 	var target *root
@@ -335,6 +336,10 @@ func (x *Index) Hint(path string) {
 	x.mu.Unlock()
 	if target != nil {
 		x.hint(target, []string{filepath.ToSlash(rel)})
+		x.mu.Lock()
+		target.urgent = true
+		x.wake.Broadcast()
+		x.mu.Unlock()
 	}
 }
 
@@ -471,9 +476,10 @@ func (x *Index) nextJob(now time.Time) (*work, time.Duration) {
 			quiet = limit
 		}
 		gap := max(x.cfg.Debounce, time.Duration(len(r.seg.entries)/100_000)*time.Second)
-		if !due(quiet) || !due(r.lastRefresh.Add(gap)) {
+		if !r.urgent && (!due(quiet) || !due(r.lastRefresh.Add(gap))) {
 			continue
 		}
+		r.urgent = false
 		j := &work{kind: jobRefresh, r: r, seg: r.seg, ctx: x.ctx, opts: x.opts, deep: deep}
 		for d := range r.pending {
 			j.dirs = append(j.dirs, d)
