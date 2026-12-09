@@ -7,7 +7,7 @@
 package permissions
 
 import (
-	"path/filepath"
+	"path"
 
 	"github.com/egoist/mygo/plugins/permissionflow"
 )
@@ -34,5 +34,6 @@ func Protected(goos, home string) []string {
 	if goos != "darwin" || home == "" {
 		return nil
 	}
-	return []string{filepath.Join(home, "Desktop"), filepath.Join(home, "Documents"), filepath.Join(home, "Downloads")}
+	// macOS's paths have slashes, whatever system builds them.
+	return []string{path.Join(home, "Desktop"), path.Join(home, "Documents"), path.Join(home, "Downloads")}
 }

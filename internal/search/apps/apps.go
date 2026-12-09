@@ -4,7 +4,7 @@ package apps
 
 import (
 	"context"
-	"path/filepath"
+	"path"
 	"strings"
 	"sync/atomic"
 
@@ -100,7 +100,7 @@ func (p *Provider) Search(ctx context.Context, q search.Query) ([]search.Result,
 func Where(a App, goos, home string) string {
 	switch goos {
 	case "darwin":
-		dir := filepath.Dir(a.Path)
+		dir := path.Dir(a.Path) // macOS's paths have slashes, whatever system reads them
 		if home != "" && (dir == home || strings.HasPrefix(dir, home+"/")) {
 			return "~" + dir[len(home):]
 		}

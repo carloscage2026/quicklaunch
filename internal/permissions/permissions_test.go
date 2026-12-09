@@ -1,14 +1,13 @@
 package permissions
 
 import (
-	"path/filepath"
 	"slices"
 	"testing"
 )
 
 func TestProtected(t *testing.T) {
-	home := filepath.Join(string(filepath.Separator)+"Users", "ada")
-	want := []string{filepath.Join(home, "Desktop"), filepath.Join(home, "Documents"), filepath.Join(home, "Downloads")}
+	home := "/Users/ada"
+	want := []string{"/Users/ada/Desktop", "/Users/ada/Documents", "/Users/ada/Downloads"}
 	if got := Protected("darwin", home); !slices.Equal(got, want) {
 		t.Errorf("Protected(darwin) = %q, want %q", got, want)
 	}

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/carloscage2026/quicklaunch/internal/search"
@@ -102,10 +103,10 @@ func TestTerminalCommand(t *testing.T) {
 		wantDir   string
 		wantError bool
 	}{
-		{name: "macOS", goos: "darwin", dir: "/Users/ada/My Projects/报告", lookPath: found(),
-			wantArgs: []string{"open", "-a", "Terminal", "/Users/ada/My Projects/报告"}},
+		{name: "macOS", goos: "darwin", dir: "/Users/ada/My Projects/报告", lookPath: found("open"),
+			wantArgs: []string{"/usr/bin/open", "-a", "Terminal", "/Users/ada/My Projects/报告"}},
 		{name: "macOS iTerm", goos: "darwin", app: "iTerm", dir: "/tmp/a;b", lookPath: found(),
-			wantArgs: []string{"open", "-a", "iTerm", "/tmp/a;b"}},
+			wantArgs: []string{"/usr/bin/open", "-a", "iTerm", "/tmp/a;b"}},
 		{name: "Windows Terminal", goos: "windows", dir: `C:\Users\ada\a;b c\项目`, lookPath: found("wt.exe"),
 			wantArgs: []string{"/usr/bin/wt.exe", "-d", `C:\Users\ada\a\;b c\项目`}},
 		{name: "cmd.exe", goos: "windows", dir: `D:\Work & Play`, lookPath: found(),
@@ -126,13 +127,28 @@ func TestTerminalCommand(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := append([]string{cmd.Path}, cmd.Args[1:]...)
-			if filepath.Base(cmd.Path) != filepath.Base(tc.wantArgs[0]) || !slices.Equal(got[1:], tc.wantArgs[1:]) {
+			// The programs found in PATH are where the system running has
+			// them: their names are what is the same everywhere.
+			samePath := cmd.Path == tc.wantArgs[0] || !strings.HasPrefix(tc.wantArgs[0], "/usr/bin/open") && filepath.Base(cmd.Path) == filepath.Base(tc.wantArgs[0])
+			if !samePath || !slices.Equal(got[1:], tc.wantArgs[1:]) {
 				t.Errorf("command %q, want %q", got, tc.wantArgs)
 			}
 			if cmd.Dir != tc.wantDir {
 				t.Errorf("dir %q, want %q", cmd.Dir, tc.wantDir)
 			}
 		})
+	}
+}
+
+func TestParent(t *testing.T) {
+	for _, tc := range []struct{ goos, path, want string }{
+		{"darwin", "/Users/ada/src/main.go", "/Users/ada/src"},
+		{"linux", "/home/ada/a b/x.txt", "/home/ada/a b"},
+		{"darwin", "/x", "/"},
+	} {
+		if got := parent(tc.goos, tc.path); got != tc.want {
+			t.Errorf("parent(%s, %q) = %q, want %q", tc.goos, tc.path, got, tc.want)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@
 package index
 
 import (
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -52,11 +53,13 @@ func DefaultExcludes(goos, home string, env func(string) string) []string {
 			out = append(out, p)
 		}
 	}
+	// The paths of macOS and Linux have slashes, whatever system builds
+	// them, as tests do on Windows.
 	switch goos {
 	case "darwin":
-		add(filepath.Join(home, "Library"))
-		add(filepath.Join(home, ".Trash"))
-		add(filepath.Join(home, "go", "pkg", "mod"))
+		add(path.Join(home, "Library"))
+		add(path.Join(home, ".Trash"))
+		add(path.Join(home, "go", "pkg", "mod"))
 	case "windows":
 		system := env("SystemRoot")
 		if system == "" {
@@ -72,8 +75,8 @@ func DefaultExcludes(goos, home string, env func(string) string) []string {
 			add(home + `\AppData`)
 		}
 	default:
-		add(filepath.Join(home, ".local", "share", "Trash"))
-		add(filepath.Join(home, "go", "pkg", "mod"))
+		add(path.Join(home, ".local", "share", "Trash"))
+		add(path.Join(home, "go", "pkg", "mod"))
 	}
 	return out
 }

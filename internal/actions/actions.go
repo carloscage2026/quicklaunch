@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -96,7 +97,7 @@ func (r Runner) OpenTerminal(res search.Result) error {
 	}
 	dir := res.Path
 	if res.Kind != search.KindFolder {
-		dir = filepath.Dir(res.Path)
+		dir = parent(r.GOOS, res.Path)
 	}
 	lookPath := r.LookPath
 	if lookPath == nil {
@@ -145,7 +146,9 @@ func TerminalCommand(goos, app, dir string, lookPath func(string) (string, error
 		if app == "" {
 			app = "Terminal"
 		}
-		return exec.Command("open", "-a", app, dir), nil
+		// By its path: macOS always has it there, and no program of the
+		// same name earlier in PATH runs in its place.
+		return exec.Command("/usr/bin/open", "-a", app, dir), nil
 	case "windows":
 		if wt, err := lookPath("wt.exe"); err == nil {
 			// Windows Terminal splits its command line into commands at
@@ -182,6 +185,17 @@ func Redact(err error, path string) string {
 		s = strings.ReplaceAll(s, name, "<name>")
 	}
 	return s
+}
+
+// parent returns the folder of a path of goos: Windows' path, by the
+// rules of the system running (paths of Windows are only acted on there),
+// and macOS's and Linux's with slashes on any system, as tests build them
+// on Windows too.
+func parent(goos, p string) string {
+	if goos == "windows" {
+		return filepath.Dir(p)
+	}
+	return path.Dir(p)
 }
 
 // startDetached starts cmd and reaps it once it exits, on a goroutine of
