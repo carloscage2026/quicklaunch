@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/carloscage2026/quicklaunch/internal/actions"
+	"github.com/carloscage2026/quicklaunch/internal/calc"
 	"github.com/carloscage2026/quicklaunch/internal/history"
 	"github.com/carloscage2026/quicklaunch/internal/hotkey"
 	"github.com/carloscage2026/quicklaunch/internal/index"
@@ -151,12 +152,13 @@ func (a *App) Ready() {
 		Reconcile:    6 * time.Hour,
 	})
 	// The keywords first, which take a query starting with one for
-	// themselves. Then the history: what the user opened shows even where
-	// the file index keeps only its best matches, and a result found twice
-	// keeps the first provider's form (an app stays an app).
+	// themselves, and the calculator. Then the history: what the user
+	// opened shows even where the file index keeps only its best matches,
+	// and a result found twice keeps the first provider's form (an app
+	// stays an app).
 	a.keywords = keywords.New(a.settings.Get().Commands)
 	a.actions.Commands = a.keywords.Commands
-	a.engine = search.NewEngine(search.DefaultLimit, a.keywords, a.history, a.apps, files.New(a.index, a.home))
+	a.engine = search.NewEngine(search.DefaultLimit, a.keywords, calc.Provider{}, a.history, a.apps, files.New(a.index, a.home))
 	a.engine.SetUsage(a.history)
 	a.engine.SetEmpty(a.suggestions)
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)

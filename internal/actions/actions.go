@@ -21,21 +21,23 @@ import (
 // ID names an action.
 type ID string
 
-// The actions, in the order the actions menu lists them.
+// The actions, in the order the actions menu lists them. CopyResult
+// copies the value of a calculation.
 const (
-	Open     ID = "open"
-	Reveal   ID = "reveal"
-	CopyPath ID = "copyPath"
-	Terminal ID = "terminal"
-	Favorite ID = "favorite"
-	Trash    ID = "trash"
+	Open       ID = "open"
+	Reveal     ID = "reveal"
+	CopyPath   ID = "copyPath"
+	CopyResult ID = "copyResult"
+	Terminal   ID = "terminal"
+	Favorite   ID = "favorite"
+	Trash      ID = "trash"
 )
 
 // For returns the actions a result has on goos, in order. A file or a
 // folder has them all; an app is opened and kept as a favorite, and on
 // macOS, where it is a bundle on the disk, shown and copied too. On
 // Windows an app is an item of the Start menu, which has no folder to
-// show.
+// show. A calculation's value is copied, to paste where the user was.
 func For(r search.Result, goos string) []ID {
 	switch r.Kind {
 	case search.KindFolder, search.KindFile:
@@ -50,6 +52,8 @@ func For(r search.Result, goos string) []ID {
 		return []ID{Open, Favorite}
 	case search.KindWeb, search.KindCommand:
 		return []ID{Open}
+	case search.KindCalc:
+		return []ID{CopyResult}
 	}
 	return nil
 }

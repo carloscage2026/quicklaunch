@@ -38,6 +38,8 @@ func ActionLabel(id actions.ID, goos string, favorite bool) string {
 		return locales.ActionReveal(goos)
 	case actions.CopyPath:
 		return locales.ActionCopyPath()
+	case actions.CopyResult:
+		return locales.ActionCopyResult()
 	case actions.Terminal:
 		return locales.ActionTerminal()
 	case actions.Trash:
@@ -117,22 +119,15 @@ func (p *Panel) runAction(id actions.ID) {
 	if !ok || !slices.Contains(actions.For(r, p.deps.GOOS), id) {
 		return
 	}
-	c := p.ctx
 	switch id {
 	case actions.Open:
 		p.open()
 	case actions.CopyPath:
-		if r.Path == "" {
-			return
+		if r.Path != "" {
+			p.copy(id, r, r.Path, locales.ToastCopied)
 		}
-		c.WriteClipboardThen(r.Path, func(err error) {
-			if err != nil {
-				p.failed(id, r, err)
-				return
-			}
-			c.Toast(locales.ToastCopied())
-			p.used(r)
-		})
+	case actions.CopyResult:
+		p.copy(id, r, r.Title, locales.ToastResultCopied) // a calculation's title is its value
 	case actions.Trash:
 		p.trashTarget.Set(r)
 		p.trashOpen.Set(true) // the alert asks first
@@ -148,6 +143,20 @@ func (p *Panel) runAction(id actions.ID) {
 		}
 		p.used(r)
 	}
+}
+
+// copy puts text, of result r, on the clipboard, and says so with the
+// message done. The panel stays, for the user to see it.
+func (p *Panel) copy(id actions.ID, r search.Result, text string, done func() string) {
+	c := p.ctx
+	c.WriteClipboardThen(text, func(err error) {
+		if err != nil {
+			p.failed(id, r, err)
+			return
+		}
+		c.Toast(done())
+		p.used(r)
+	})
 }
 
 // toggleFavorite keeps r among the favorites, or takes it out, and

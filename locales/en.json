@@ -48,6 +48,10 @@
   "@panelHintActions": {
     "description": "The footer of the panel: the keys that choose, open, show the actions and close. Keep the key symbols."
   },
+  "panelHintCopy": "↑↓ Choose   ↵ Copy   ⇥ Actions   esc Close",
+  "@panelHintCopy": {
+    "description": "The footer of the panel while a calculation is chosen, which Enter copies: as panelHintActions, with Copy for Open. Keep the key symbols."
+  },
   "kindApp": "App",
   "@kindApp": {
     "description": "The tag of a result that is an application."
@@ -67,6 +71,10 @@
   "kindCommand": "Command",
   "@kindCommand": {
     "description": "The tag of a result that runs a command the user set a keyword for."
+  },
+  "kindCalc": "Calculator",
+  "@kindCalc": {
+    "description": "The tag of a result that is the value of the arithmetic the user typed, as 27 for (1+2)*3^2."
   },
   "panelWebSearch": "Search {name} for “{query}”",
   "@panelWebSearch": {
@@ -132,6 +140,10 @@
   "@actionCopyPath": {
     "description": "Action: put the result's path on the clipboard."
   },
+  "actionCopyResult": "Copy Result",
+  "@actionCopyResult": {
+    "description": "Action: put the value of a calculation on the clipboard."
+  },
   "actionTerminal": "Open in Terminal",
   "@actionTerminal": {
     "description": "Action: open a terminal in the folder, or in the folder of the file."
@@ -179,6 +191,10 @@
   "toastCopied": "Path copied",
   "@toastCopied": {
     "description": "A short message once the path of a result is on the clipboard."
+  },
+  "toastResultCopied": "Result copied",
+  "@toastResultCopied": {
+    "description": "A short message once the value of a calculation is on the clipboard."
   },
   "toastTrashed": "{os, select, windows {Moved to the Recycle Bin} other {Moved to the Trash}}",
   "@toastTrashed": {

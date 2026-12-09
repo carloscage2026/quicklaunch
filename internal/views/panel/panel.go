@@ -195,7 +195,7 @@ func (p *Panel) View() {
 			ui.Show(func() bool { return p.Indexing.Get() >= 0 }, func() {
 				ui.Text(func() string { return locales.PanelIndexing(p.Indexing.Get()) }).Style(theme.Hint)
 			}, func() {
-				ui.Text(locales.PanelHintActions).Style(theme.Hint)
+				ui.Text(p.keysHint).Style(theme.Hint)
 			})
 		})
 	})
@@ -252,6 +252,14 @@ func (p *Panel) followResults(results func() []search.Result) {
 	}, slices.Equal)
 }
 
+// keysHint says what the keys do, Enter copying a calculation's value.
+func (p *Panel) keysHint() string {
+	if r, ok := p.chosenResult(); ok && r.Kind == search.KindCalc {
+		return locales.PanelHintCopy()
+	}
+	return locales.PanelHintActions()
+}
+
 // emptyText says why there are no results.
 func (p *Panel) emptyText() string {
 	switch {
@@ -276,6 +284,8 @@ func (p *Panel) row(r search.Result, lr ui.ListRow) {
 			ui.Icon(globeIcon).Style(theme.Icon, glyph)
 		case r.Kind == search.KindCommand:
 			ui.Icon(commandIcon).Style(theme.Icon, glyph)
+		case r.Kind == search.KindCalc:
+			ui.Icon(calcIcon).Style(theme.Icon, glyph)
 		default:
 			if bitmap := p.deps.Icon(r); bitmap != nil {
 				ui.Image(bitmap).Style(theme.Icon)
@@ -319,6 +329,7 @@ func RowTitle(r search.Result) string {
 
 var (
 	globeIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`))
+	calcIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><rect x="8" y="6" width="8" height="3.5" rx="1"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01" stroke-width="2.2"/></svg>`))
 	commandIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>`))
 	// glyph draws an icon of the theme's in a result's place of an image,
 	// in the row's color, which the chosen row changes, dimmed as the
@@ -339,6 +350,8 @@ func KindLabel(k search.Kind) string {
 		return locales.KindWeb()
 	case search.KindCommand:
 		return locales.KindCommand()
+	case search.KindCalc:
+		return locales.KindCalc()
 	}
 	return ""
 }
@@ -406,7 +419,8 @@ func (p *Panel) move(by int) {
 
 // open runs the chosen result's default action. It hides the panel first,
 // which gives the keyboard back to the app the user was in before the
-// opened one takes it.
+// opened one takes it. A calculation has nothing to open: its value is
+// copied.
 func (p *Panel) open() {
 	rs := p.results.Peek()
 	i := p.chosenIndex(rs)
@@ -414,6 +428,10 @@ func (p *Panel) open() {
 		return
 	}
 	r := rs[i]
+	if r.Kind == search.KindCalc {
+		p.runAction(actions.CopyResult)
+		return
+	}
 	p.deps.Hide()
 	if err := p.deps.Open(r); err != nil {
 		slog.Warn("open failed", "kind", r.Kind, "err", actions.Redact(err, r.Path))

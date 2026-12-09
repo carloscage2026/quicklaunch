@@ -54,6 +54,7 @@ func TestFor(t *testing.T) {
 		{search.Result{Kind: search.KindApp, Path: `shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`}, "windows", []ID{Open, Favorite}},
 		{search.Result{Kind: search.KindWeb, URL: "https://x.com"}, "darwin", []ID{Open}},
 		{search.Result{Kind: search.KindCommand, Keyword: "ql"}, "windows", []ID{Open}},
+		{search.Result{Kind: search.KindCalc, Title: "27"}, "darwin", []ID{CopyResult}},
 		{search.Result{Kind: search.KindFile}, "darwin", nil},
 		{search.Result{}, "darwin", nil},
 	} {

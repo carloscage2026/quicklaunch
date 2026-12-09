@@ -15,13 +15,15 @@ type Kind uint8
 
 // The kinds of results. Among results that match equally well, apps come
 // before folders, and folders before files. A web search opens a page of
-// a search engine, and a command what the user set a keyword to do.
+// a search engine, a command does what the user set a keyword to do, and
+// a calculation is the value of the arithmetic typed.
 const (
 	KindApp Kind = iota + 1
 	KindFolder
 	KindFile
 	KindWeb
 	KindCommand
+	KindCalc
 )
 
 // Result is a row of the panel.

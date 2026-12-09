@@ -517,7 +517,7 @@ func TestKeys(t *testing.T) {
 func TestKindLabel(t *testing.T) {
 	for k, want := range map[search.Kind]string{
 		search.KindApp: "App", search.KindFolder: "Folder", search.KindFile: "File",
-		search.KindWeb: "Web Search", search.KindCommand: "Command", 0: "",
+		search.KindWeb: "Web Search", search.KindCommand: "Command", search.KindCalc: "Calculator", 0: "",
 	} {
 		if got := KindLabel(k); got != want {
 			t.Errorf("KindLabel(%d) = %q, want %q", k, got, want)
@@ -602,6 +602,38 @@ func TestWebSearchRow(t *testing.T) {
 		if !f.tt.HasExactText(want) {
 			t.Errorf("texts in Chinese %q, want %q", f.tt.Texts(), want)
 		}
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
+	}
+}
+
+func TestCalcRow(t *testing.T) {
+	f := newFixture(t)
+	if err := f.tt.Focus("Search"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Type("(1+2)*3^2")
+	f.reply(search.Result{ID: "calc", Kind: search.KindCalc, Title: "27", Detail: "(1+2)*3^2", Rank: -2})
+	for _, want := range []string{"27", "(1+2)*3^2", "Calculator", "↑↓ Choose   ↵ Copy   ⇥ Actions   esc Close"} {
+		if !f.tt.HasExactText(want) {
+			t.Errorf("texts %q, want %q", f.tt.Texts(), want)
+		}
+	}
+	f.tt.Key(0, ui.KeyTab)
+	if got := menuItems(f.tt); !slices.Equal(got, []string{"Copy Result"}) {
+		t.Errorf("menu %q, want Copy Result alone", got)
+	}
+	f.tt.Key(0, ui.KeyEscape)
+
+	// Enter copies the value, and the panel stays, saying so.
+	f.tt.Key(0, ui.KeyEnter)
+	f.tt.Frame()
+	if got := f.tt.Clipboard(); got != "27" {
+		t.Errorf("clipboard %q, want the value", got)
+	}
+	if !f.tt.HasExactText("Result copied") || f.hidden != 0 || len(f.opened) != 0 {
+		t.Errorf("texts %q, hidden %d, opened %q", f.tt.Texts(), f.hidden, f.opened)
 	}
 	if u := f.tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read once, outside any binding, at %v", u)

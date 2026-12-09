@@ -186,6 +186,24 @@ func (msgs Messages) PanelHintActions() string {
 	return Catalog.Format(msgs.locale, "panelHintActions", nil)
 }
 
+// PanelHintCopy says "↑↓ Choose   ↵ Copy   ⇥ Actions   esc Close"
+// in the language the app shows.
+//
+// The footer of the panel while a calculation is chosen, which Enter
+// copies: as panelHintActions, with Copy for Open. Keep the key symbols.
+func PanelHintCopy() string {
+	return i18n.Say(func(l string) string { return In(l).PanelHintCopy() })
+}
+
+// PanelHintCopy says "↑↓ Choose   ↵ Copy   ⇥ Actions   esc Close"
+// in the language of msgs.
+//
+// The footer of the panel while a calculation is chosen, which Enter
+// copies: as panelHintActions, with Copy for Open. Keep the key symbols.
+func (msgs Messages) PanelHintCopy() string {
+	return Catalog.Format(msgs.locale, "panelHintCopy", nil)
+}
+
 // KindApp says "App"
 // in the language the app shows.
 //
@@ -264,6 +282,24 @@ func KindCommand() string {
 // The tag of a result that runs a command the user set a keyword for.
 func (msgs Messages) KindCommand() string {
 	return Catalog.Format(msgs.locale, "kindCommand", nil)
+}
+
+// KindCalc says "Calculator"
+// in the language the app shows.
+//
+// The tag of a result that is the value of the arithmetic the user typed,
+// as 27 for (1+2)*3^2.
+func KindCalc() string {
+	return i18n.Say(func(l string) string { return In(l).KindCalc() })
+}
+
+// KindCalc says "Calculator"
+// in the language of msgs.
+//
+// The tag of a result that is the value of the arithmetic the user typed,
+// as 27 for (1+2)*3^2.
+func (msgs Messages) KindCalc() string {
+	return Catalog.Format(msgs.locale, "kindCalc", nil)
 }
 
 // PanelWebSearch says "Search {name} for “{query}”"
@@ -402,6 +438,22 @@ func (msgs Messages) ActionCopyPath() string {
 	return Catalog.Format(msgs.locale, "actionCopyPath", nil)
 }
 
+// ActionCopyResult says "Copy Result"
+// in the language the app shows.
+//
+// Action: put the value of a calculation on the clipboard.
+func ActionCopyResult() string {
+	return i18n.Say(func(l string) string { return In(l).ActionCopyResult() })
+}
+
+// ActionCopyResult says "Copy Result"
+// in the language of msgs.
+//
+// Action: put the value of a calculation on the clipboard.
+func (msgs Messages) ActionCopyResult() string {
+	return Catalog.Format(msgs.locale, "actionCopyResult", nil)
+}
+
 // ActionTerminal says "Open in Terminal"
 // in the language the app shows.
 //
@@ -530,6 +582,22 @@ func ToastCopied() string {
 // A short message once the path of a result is on the clipboard.
 func (msgs Messages) ToastCopied() string {
 	return Catalog.Format(msgs.locale, "toastCopied", nil)
+}
+
+// ToastResultCopied says "Result copied"
+// in the language the app shows.
+//
+// A short message once the value of a calculation is on the clipboard.
+func ToastResultCopied() string {
+	return i18n.Say(func(l string) string { return In(l).ToastResultCopied() })
+}
+
+// ToastResultCopied says "Result copied"
+// in the language of msgs.
+//
+// A short message once the value of a calculation is on the clipboard.
+func (msgs Messages) ToastResultCopied() string {
+	return Catalog.Format(msgs.locale, "toastResultCopied", nil)
 }
 
 // ToastTrashed says "{os, select, windows {Moved to the Recycle Bin} other {Moved to the Trash}}"
