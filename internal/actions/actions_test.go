@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/carloscage2026/quicklaunch/internal/commands"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/system"
 )
@@ -51,6 +52,8 @@ func TestFor(t *testing.T) {
 		{search.Result{Kind: search.KindFolder, Path: `C:\Data`}, "windows", all},
 		{search.Result{Kind: search.KindApp, Path: "/Applications/Safari.app"}, "darwin", []ID{Open, Reveal, CopyPath, Favorite}},
 		{search.Result{Kind: search.KindApp, Path: `shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`}, "windows", []ID{Open, Favorite}},
+		{search.Result{Kind: search.KindWeb, URL: "https://x.com"}, "darwin", []ID{Open}},
+		{search.Result{Kind: search.KindCommand, Keyword: "ql"}, "windows", []ID{Open}},
 		{search.Result{Kind: search.KindFile}, "darwin", nil},
 		{search.Result{}, "darwin", nil},
 	} {
@@ -137,6 +140,41 @@ func TestTerminalCommand(t *testing.T) {
 				t.Errorf("dir %q, want %q", cmd.Dir, tc.wantDir)
 			}
 		})
+	}
+}
+
+func TestOpenWebAndCommands(t *testing.T) {
+	shell := &system.Fake{}
+	var started []*exec.Cmd
+	r := Runner{Shell: shell,
+		Commands: func() []commands.Command {
+			return []commands.Command{
+				{Keyword: "ql", Kind: commands.Open, Target: "/Users/ada/Projects"},
+				{Keyword: "rg", Kind: commands.Run, Target: "/usr/bin/rg", Args: []string{"-e", "{query}"}},
+			}
+		},
+		Start: func(cmd *exec.Cmd) error { started = append(started, cmd); return nil },
+	}
+	if err := r.Open(search.Result{Kind: search.KindWeb, URL: "https://www.baidu.com/s?wd=%E5%A4%A9%E6%B0%94"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Open(search.Result{Kind: search.KindCommand, Keyword: "QL"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Open(search.Result{Kind: search.KindCommand, Keyword: "rg", Query: "two words; rm -rf"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := shell.Calls(), []string{"open url https://www.baidu.com/s?wd=%E5%A4%A9%E6%B0%94", "open /Users/ada/Projects"}; !slices.Equal(got, want) {
+		t.Errorf("calls %q, want %q", got, want)
+	}
+	if len(started) != 1 || !slices.Equal(started[0].Args, []string{"/usr/bin/rg", "-e", "two words; rm -rf"}) {
+		t.Errorf("started %v", started)
+	}
+	if err := r.Open(search.Result{Kind: search.KindCommand, Keyword: "gone"}); err == nil {
+		t.Error("a command of no keyword ran")
+	}
+	if err := r.Open(search.Result{Kind: search.KindWeb}); err == nil {
+		t.Error("a web search without an address opened")
 	}
 }
 

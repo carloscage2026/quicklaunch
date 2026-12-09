@@ -8,17 +8,53 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/carloscage2026/quicklaunch/internal/commands"
 )
 
 var fixed = func() time.Time { return time.Date(2026, 5, 1, 9, 30, 0, 0, time.UTC) }
+
+// defaults are the settings of a new file.
+func defaults() Settings { return Settings{Commands: commands.Defaults()} }
 
 func TestDefaultsWithoutFile(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "settings.json"), fixed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Get(); !got.Equal(Settings{}) {
+	if got := s.Get(); !got.Equal(defaults()) {
 		t.Errorf("defaults = %+v", got)
+	}
+}
+
+func TestCommands(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s, _ := Open(path, fixed)
+	ql := commands.Command{Keyword: "ql", Name: "Projects", Kind: commands.Open, Target: "/Users/ada/Projects"}
+	if err := s.Update(func(v *Settings) { v.Commands = append(v.Commands, ql) }); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := Open(path, fixed)
+	got := again.Get().Commands
+	if len(got) != len(commands.Defaults())+1 || !got[len(got)-1].Equal(ql) {
+		t.Errorf("commands read back %+v", got)
+	}
+	// Emptied, the list stays empty: the defaults do not come back.
+	if err := again.Update(func(v *Settings) { v.Commands = nil }); err != nil {
+		t.Fatal(err)
+	}
+	third, _ := Open(path, fixed)
+	if got := third.Get().Commands; got == nil || len(got) != 0 {
+		t.Errorf("an emptied list read back as %+v", got)
+	}
+	// A file from before commands gets the defaults.
+	old := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(old, []byte(`{"schemaVersion": 1, "hotkey": "Alt+Space"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fromBefore, _ := Open(old, fixed)
+	if got := fromBefore.Get().Commands; len(got) != len(commands.Defaults()) {
+		t.Errorf("a file without commands has %+v", got)
 	}
 }
 
@@ -92,7 +128,7 @@ func TestCorruptFileIsSetAside(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !s.Get().Equal(Settings{}) {
+			if !s.Get().Equal(defaults()) {
 				t.Errorf("settings %+v, want the defaults", s.Get())
 			}
 			kept, err := os.ReadFile(path + ".bad-20260501T093000Z")

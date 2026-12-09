@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/carloscage2026/quicklaunch/internal/commands"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/search/apps"
 	"github.com/carloscage2026/quicklaunch/internal/system"
@@ -47,6 +48,8 @@ func For(r search.Result, goos string) []ID {
 			return []ID{Open, Reveal, CopyPath, Favorite}
 		}
 		return []ID{Open, Favorite}
+	case search.KindWeb, search.KindCommand:
+		return []ID{Open}
 	}
 	return nil
 }
@@ -59,6 +62,9 @@ type Runner struct {
 	// TerminalApp is the terminal opened on macOS, by name, as "Terminal"
 	// or "iTerm": "Terminal" when empty.
 	TerminalApp string
+	// Commands returns the commands of the keywords, which a command
+	// result runs by its keyword.
+	Commands func() []commands.Command
 	// LookPath finds a program, as exec.LookPath does, and Start starts a
 	// command without waiting for it: tests replace them.
 	LookPath func(file string) (string, error)
@@ -79,8 +85,50 @@ func (r Runner) Open(res search.Result) error {
 			return ErrNoPath
 		}
 		return r.Shell.OpenPath(res.Path)
+	case search.KindWeb:
+		if res.URL == "" {
+			return errors.New("actions: the web search has no address")
+		}
+		return r.Shell.OpenExternal(res.URL)
+	case search.KindCommand:
+		return r.runCommand(res)
 	}
 	return fmt.Errorf("actions: no default action for a result of kind %d", res.Kind)
+}
+
+// runCommand does what the command of a result's keyword does: opens its
+// folder or file, or runs its program with the query.
+func (r Runner) runCommand(res search.Result) error {
+	var cmds []commands.Command
+	if r.Commands != nil {
+		cmds = r.Commands()
+	}
+	c, ok := commands.Find(cmds, res.Keyword)
+	if !ok {
+		return fmt.Errorf("actions: no command %q", res.Keyword)
+	}
+	switch c.Kind {
+	case commands.Open:
+		return r.Shell.OpenPath(c.Target)
+	case commands.Run:
+		lookPath := r.LookPath
+		if lookPath == nil {
+			lookPath = exec.LookPath
+		}
+		cmd, err := c.Command(res.Query, lookPath)
+		if err != nil {
+			return err
+		}
+		start := r.Start
+		if start == nil {
+			start = startDetached
+		}
+		if err := start(cmd); err != nil {
+			return fmt.Errorf("run %s: %w", c.Keyword, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("actions: the command %q runs nothing", c.Keyword)
 }
 
 // Reveal shows a result in Finder or Explorer, selected in its folder.

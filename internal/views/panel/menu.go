@@ -108,11 +108,13 @@ func (p *Panel) moveMenu(by int) {
 	p.menuChosen.Set(ids[max(0, min(i+by, len(ids)-1))])
 }
 
-// runAction runs an action on the chosen result, and closes the menu.
+// runAction runs an action on the chosen result, and closes the menu. A
+// shortcut of an action the result does not offer, as Reveal for a web
+// search, does nothing.
 func (p *Panel) runAction(id actions.ID) {
 	p.menuOpen.Set(false)
 	r, ok := p.chosenResult()
-	if !ok {
+	if !ok || !slices.Contains(actions.For(r, p.deps.GOOS), id) {
 		return
 	}
 	c := p.ctx

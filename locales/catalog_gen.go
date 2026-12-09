@@ -234,6 +234,88 @@ func (msgs Messages) KindFile() string {
 	return Catalog.Format(msgs.locale, "kindFile", nil)
 }
 
+// KindWeb says "Web Search"
+// in the language the app shows.
+//
+// The tag of a result that searches the web.
+func KindWeb() string {
+	return i18n.Say(func(l string) string { return In(l).KindWeb() })
+}
+
+// KindWeb says "Web Search"
+// in the language of msgs.
+//
+// The tag of a result that searches the web.
+func (msgs Messages) KindWeb() string {
+	return Catalog.Format(msgs.locale, "kindWeb", nil)
+}
+
+// KindCommand says "Command"
+// in the language the app shows.
+//
+// The tag of a result that runs a command the user set a keyword for.
+func KindCommand() string {
+	return i18n.Say(func(l string) string { return In(l).KindCommand() })
+}
+
+// KindCommand says "Command"
+// in the language of msgs.
+//
+// The tag of a result that runs a command the user set a keyword for.
+func (msgs Messages) KindCommand() string {
+	return Catalog.Format(msgs.locale, "kindCommand", nil)
+}
+
+// PanelWebSearch says "Search {name} for “{query}”"
+// in the language the app shows.
+//
+// A row that searches the web: the search engine's name and the query.
+func PanelWebSearch(name string, query string) string {
+	return i18n.Say(func(l string) string { return In(l).PanelWebSearch(name, query) })
+}
+
+// PanelWebSearch says "Search {name} for “{query}”"
+// in the language of msgs.
+//
+// A row that searches the web: the search engine's name and the query.
+func (msgs Messages) PanelWebSearch(name string, query string) string {
+	return Catalog.Format(msgs.locale, "panelWebSearch", map[string]any{"name": name, "query": query})
+}
+
+// PanelWebOpen says "Open {name}"
+// in the language the app shows.
+//
+// A row of a web search typed without a query: it opens the search engine's
+// page.
+func PanelWebOpen(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PanelWebOpen(name) })
+}
+
+// PanelWebOpen says "Open {name}"
+// in the language of msgs.
+//
+// A row of a web search typed without a query: it opens the search engine's
+// page.
+func (msgs Messages) PanelWebOpen(name string) string {
+	return Catalog.Format(msgs.locale, "panelWebOpen", map[string]any{"name": name})
+}
+
+// PanelCommandRun says "{name}: “{query}”"
+// in the language the app shows.
+//
+// A row of a command the user set a keyword for, with the text it gets.
+func PanelCommandRun(name string, query string) string {
+	return i18n.Say(func(l string) string { return In(l).PanelCommandRun(name, query) })
+}
+
+// PanelCommandRun says "{name}: “{query}”"
+// in the language of msgs.
+//
+// A row of a command the user set a keyword for, with the text it gets.
+func (msgs Messages) PanelCommandRun(name string, query string) string {
+	return Catalog.Format(msgs.locale, "panelCommandRun", map[string]any{"name": name, "query": query})
+}
+
 // PanelFavorite says "Favorite"
 // in the language the app shows.
 //
@@ -646,6 +728,22 @@ func (msgs Messages) SettingsHistory() string {
 	return Catalog.Format(msgs.locale, "settingsHistory", nil)
 }
 
+// SettingsKeywords says "Keywords"
+// in the language the app shows.
+//
+// The page of the keywords: web searches and the user's commands.
+func SettingsKeywords() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKeywords() })
+}
+
+// SettingsKeywords says "Keywords"
+// in the language of msgs.
+//
+// The page of the keywords: web searches and the user's commands.
+func (msgs Messages) SettingsKeywords() string {
+	return Catalog.Format(msgs.locale, "settingsKeywords", nil)
+}
+
 // SettingsHotkey says "Hotkey"
 // in the language the app shows.
 //
@@ -1016,6 +1114,390 @@ func SettingsClearHistory() string {
 // The button that forgets the results opened lately, keeping the favorites.
 func (msgs Messages) SettingsClearHistory() string {
 	return Catalog.Format(msgs.locale, "settingsClearHistory", nil)
+}
+
+// SettingsKeywordsHint says "Type a keyword and a space in the panel, then what to search: “gg mygo” searches Google. A command opens a folder…"
+// in the language the app shows.
+//
+// At the top of the Keywords page.
+func SettingsKeywordsHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKeywordsHint() })
+}
+
+// SettingsKeywordsHint says "Type a keyword and a space in the panel, then what to search: “gg mygo” searches Google. A command opens a folder…"
+// in the language of msgs.
+//
+// At the top of the Keywords page.
+func (msgs Messages) SettingsKeywordsHint() string {
+	return Catalog.Format(msgs.locale, "settingsKeywordsHint", nil)
+}
+
+// SettingsKeywordColumn says "Keyword"
+// in the language the app shows.
+//
+// The label of a command's keyword.
+func SettingsKeywordColumn() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKeywordColumn() })
+}
+
+// SettingsKeywordColumn says "Keyword"
+// in the language of msgs.
+//
+// The label of a command's keyword.
+func (msgs Messages) SettingsKeywordColumn() string {
+	return Catalog.Format(msgs.locale, "settingsKeywordColumn", nil)
+}
+
+// SettingsNameColumn says "Name"
+// in the language the app shows.
+//
+// The label of a command's name.
+func SettingsNameColumn() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNameColumn() })
+}
+
+// SettingsNameColumn says "Name"
+// in the language of msgs.
+//
+// The label of a command's name.
+func (msgs Messages) SettingsNameColumn() string {
+	return Catalog.Format(msgs.locale, "settingsNameColumn", nil)
+}
+
+// SettingsKindColumn says "Type"
+// in the language the app shows.
+//
+// The label of what a command does.
+func SettingsKindColumn() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKindColumn() })
+}
+
+// SettingsKindColumn says "Type"
+// in the language of msgs.
+//
+// The label of what a command does.
+func (msgs Messages) SettingsKindColumn() string {
+	return Catalog.Format(msgs.locale, "settingsKindColumn", nil)
+}
+
+// SettingsKindURL says "Web search"
+// in the language the app shows.
+//
+// A command that opens a web address with the query in it.
+func SettingsKindURL() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKindURL() })
+}
+
+// SettingsKindURL says "Web search"
+// in the language of msgs.
+//
+// A command that opens a web address with the query in it.
+func (msgs Messages) SettingsKindURL() string {
+	return Catalog.Format(msgs.locale, "settingsKindURL", nil)
+}
+
+// SettingsKindOpen says "Open a folder or file"
+// in the language the app shows.
+//
+// A command that opens a path.
+func SettingsKindOpen() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKindOpen() })
+}
+
+// SettingsKindOpen says "Open a folder or file"
+// in the language of msgs.
+//
+// A command that opens a path.
+func (msgs Messages) SettingsKindOpen() string {
+	return Catalog.Format(msgs.locale, "settingsKindOpen", nil)
+}
+
+// SettingsKindRun says "Run a program"
+// in the language the app shows.
+//
+// A command that runs a program with the query as an argument.
+func SettingsKindRun() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsKindRun() })
+}
+
+// SettingsKindRun says "Run a program"
+// in the language of msgs.
+//
+// A command that runs a program with the query as an argument.
+func (msgs Messages) SettingsKindRun() string {
+	return Catalog.Format(msgs.locale, "settingsKindRun", nil)
+}
+
+// SettingsTargetURL says "Address, with {placeholder} where the query goes"
+// in the language the app shows.
+//
+// The label of a web search's address.
+func SettingsTargetURL(placeholder string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTargetURL(placeholder) })
+}
+
+// SettingsTargetURL says "Address, with {placeholder} where the query goes"
+// in the language of msgs.
+//
+// The label of a web search's address.
+func (msgs Messages) SettingsTargetURL(placeholder string) string {
+	return Catalog.Format(msgs.locale, "settingsTargetURL", map[string]any{"placeholder": placeholder})
+}
+
+// SettingsTargetOpen says "Path"
+// in the language the app shows.
+//
+// The label of the path a command opens.
+func SettingsTargetOpen() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTargetOpen() })
+}
+
+// SettingsTargetOpen says "Path"
+// in the language of msgs.
+//
+// The label of the path a command opens.
+func (msgs Messages) SettingsTargetOpen() string {
+	return Catalog.Format(msgs.locale, "settingsTargetOpen", nil)
+}
+
+// SettingsTargetRun says "Program"
+// in the language the app shows.
+//
+// The label of the program a command runs: its name or its path.
+func SettingsTargetRun() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTargetRun() })
+}
+
+// SettingsTargetRun says "Program"
+// in the language of msgs.
+//
+// The label of the program a command runs: its name or its path.
+func (msgs Messages) SettingsTargetRun() string {
+	return Catalog.Format(msgs.locale, "settingsTargetRun", nil)
+}
+
+// SettingsArgs says "Arguments, one a line, with {placeholder} where the query goes"
+// in the language the app shows.
+//
+// The label of a command's arguments.
+func SettingsArgs(placeholder string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsArgs(placeholder) })
+}
+
+// SettingsArgs says "Arguments, one a line, with {placeholder} where the query goes"
+// in the language of msgs.
+//
+// The label of a command's arguments.
+func (msgs Messages) SettingsArgs(placeholder string) string {
+	return Catalog.Format(msgs.locale, "settingsArgs", map[string]any{"placeholder": placeholder})
+}
+
+// SettingsAddKeyword says "Add Keyword…"
+// in the language the app shows.
+//
+// The button adding a keyword.
+func SettingsAddKeyword() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAddKeyword() })
+}
+
+// SettingsAddKeyword says "Add Keyword…"
+// in the language of msgs.
+//
+// The button adding a keyword.
+func (msgs Messages) SettingsAddKeyword() string {
+	return Catalog.Format(msgs.locale, "settingsAddKeyword", nil)
+}
+
+// SettingsEdit says "Edit {keyword}"
+// in the language the app shows.
+//
+// The accessible name of the button editing a keyword.
+func SettingsEdit(keyword string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsEdit(keyword) })
+}
+
+// SettingsEdit says "Edit {keyword}"
+// in the language of msgs.
+//
+// The accessible name of the button editing a keyword.
+func (msgs Messages) SettingsEdit(keyword string) string {
+	return Catalog.Format(msgs.locale, "settingsEdit", map[string]any{"keyword": keyword})
+}
+
+// SettingsSave says "Save"
+// in the language the app shows.
+//
+// The button saving what the form holds.
+func SettingsSave() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSave() })
+}
+
+// SettingsSave says "Save"
+// in the language of msgs.
+//
+// The button saving what the form holds.
+func (msgs Messages) SettingsSave() string {
+	return Catalog.Format(msgs.locale, "settingsSave", nil)
+}
+
+// SettingsCancel says "Cancel"
+// in the language the app shows.
+//
+// The button closing the form without saving.
+func SettingsCancel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsCancel() })
+}
+
+// SettingsCancel says "Cancel"
+// in the language of msgs.
+//
+// The button closing the form without saving.
+func (msgs Messages) SettingsCancel() string {
+	return Catalog.Format(msgs.locale, "settingsCancel", nil)
+}
+
+// SettingsDefaults says "Restore Defaults"
+// in the language the app shows.
+//
+// The button putting back the keywords the app starts with.
+func SettingsDefaults() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsDefaults() })
+}
+
+// SettingsDefaults says "Restore Defaults"
+// in the language of msgs.
+//
+// The button putting back the keywords the app starts with.
+func (msgs Messages) SettingsDefaults() string {
+	return Catalog.Format(msgs.locale, "settingsDefaults", nil)
+}
+
+// ErrKeywordEmpty says "Type a keyword."
+// in the language the app shows.
+//
+// A form's error: the keyword is empty.
+func ErrKeywordEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).ErrKeywordEmpty() })
+}
+
+// ErrKeywordEmpty says "Type a keyword."
+// in the language of msgs.
+//
+// A form's error: the keyword is empty.
+func (msgs Messages) ErrKeywordEmpty() string {
+	return Catalog.Format(msgs.locale, "errKeywordEmpty", nil)
+}
+
+// ErrKeywordSpace says "A keyword has no spaces."
+// in the language the app shows.
+//
+// A form's error.
+func ErrKeywordSpace() string {
+	return i18n.Say(func(l string) string { return In(l).ErrKeywordSpace() })
+}
+
+// ErrKeywordSpace says "A keyword has no spaces."
+// in the language of msgs.
+//
+// A form's error.
+func (msgs Messages) ErrKeywordSpace() string {
+	return Catalog.Format(msgs.locale, "errKeywordSpace", nil)
+}
+
+// ErrKeywordTaken says "Another keyword is already “{keyword}”."
+// in the language the app shows.
+//
+// A form's error.
+func ErrKeywordTaken(keyword string) string {
+	return i18n.Say(func(l string) string { return In(l).ErrKeywordTaken(keyword) })
+}
+
+// ErrKeywordTaken says "Another keyword is already “{keyword}”."
+// in the language of msgs.
+//
+// A form's error.
+func (msgs Messages) ErrKeywordTaken(keyword string) string {
+	return Catalog.Format(msgs.locale, "errKeywordTaken", map[string]any{"keyword": keyword})
+}
+
+// ErrTargetEmpty says "Fill in what it opens or runs."
+// in the language the app shows.
+//
+// A form's error: the address, path or program is empty.
+func ErrTargetEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).ErrTargetEmpty() })
+}
+
+// ErrTargetEmpty says "Fill in what it opens or runs."
+// in the language of msgs.
+//
+// A form's error: the address, path or program is empty.
+func (msgs Messages) ErrTargetEmpty() string {
+	return Catalog.Format(msgs.locale, "errTargetEmpty", nil)
+}
+
+// ErrURL says "Type a web address, such as https://example.com/search?q={placeholder}."
+// in the language the app shows.
+//
+// A form's error.
+func ErrURL(placeholder string) string {
+	return i18n.Say(func(l string) string { return In(l).ErrURL(placeholder) })
+}
+
+// ErrURL says "Type a web address, such as https://example.com/search?q={placeholder}."
+// in the language of msgs.
+//
+// A form's error.
+func (msgs Messages) ErrURL(placeholder string) string {
+	return Catalog.Format(msgs.locale, "errURL", map[string]any{"placeholder": placeholder})
+}
+
+// ErrScheme says "This address cannot be a web search: it would open a file or run a script."
+// in the language the app shows.
+//
+// A form's error, for file:, javascript: and data: addresses.
+func ErrScheme() string {
+	return i18n.Say(func(l string) string { return In(l).ErrScheme() })
+}
+
+// ErrScheme says "This address cannot be a web search: it would open a file or run a script."
+// in the language of msgs.
+//
+// A form's error, for file:, javascript: and data: addresses.
+func (msgs Messages) ErrScheme() string {
+	return Catalog.Format(msgs.locale, "errScheme", nil)
+}
+
+// ErrPath says "Type the full path, from the top of the disk."
+// in the language the app shows.
+//
+// A form's error: the path is relative.
+func ErrPath() string {
+	return i18n.Say(func(l string) string { return In(l).ErrPath() })
+}
+
+// ErrPath says "Type the full path, from the top of the disk."
+// in the language of msgs.
+//
+// A form's error: the path is relative.
+func (msgs Messages) ErrPath() string {
+	return Catalog.Format(msgs.locale, "errPath", nil)
+}
+
+// ErrProgramQuery says "The query goes into the arguments, not the program."
+// in the language the app shows.
+//
+// A form's error.
+func ErrProgramQuery() string {
+	return i18n.Say(func(l string) string { return In(l).ErrProgramQuery() })
+}
+
+// ErrProgramQuery says "The query goes into the arguments, not the program."
+// in the language of msgs.
+//
+// A form's error.
+func (msgs Messages) ErrProgramQuery() string {
+	return Catalog.Format(msgs.locale, "errProgramQuery", nil)
 }
 
 // TrayOpenSettings says "Settings…"

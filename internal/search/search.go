@@ -14,11 +14,14 @@ import (
 type Kind uint8
 
 // The kinds of results. Among results that match equally well, apps come
-// before folders, and folders before files.
+// before folders, and folders before files. A web search opens a page of
+// a search engine, and a command what the user set a keyword to do.
 const (
 	KindApp Kind = iota + 1
 	KindFolder
 	KindFile
+	KindWeb
+	KindCommand
 )
 
 // Result is a row of the panel.
@@ -46,6 +49,11 @@ type Result struct {
 	// they keep it: the engine sets them from its Usage.
 	Score    float64
 	Favorite bool
+	// URL is the address a web search opens, for KindWeb. Keyword and
+	// Query are the keyword of a web search or a command and what the
+	// user typed after it.
+	URL            string
+	Keyword, Query string
 }
 
 // Query is what the user typed, as the providers get it.
@@ -61,6 +69,19 @@ type Query struct {
 // ctx is done.
 type Provider interface {
 	Search(ctx context.Context, q Query) ([]Result, error)
+}
+
+// Claimer is a provider that takes some queries for itself, as a keyword
+// followed by a space ("gg mygo"): what it returns for them is all the
+// panel shows.
+type Claimer interface {
+	Claim(q Query) ([]Result, bool)
+}
+
+// Fallback is a provider asked when no other found anything, as a web
+// search of what was typed.
+type Fallback interface {
+	Fallback(q Query) []Result
 }
 
 // Usage is what the user did with results: how often they opened each
@@ -114,6 +135,16 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 		return rs, nil
 	}
 	q := Query{Text: text, Limit: e.limit}
+	for _, p := range e.providers {
+		if c, ok := p.(Claimer); ok {
+			if rs, ok := c.Claim(q); ok {
+				if len(rs) > e.limit {
+					rs = rs[:e.limit]
+				}
+				return rs, nil
+			}
+		}
+	}
 	var all []Result
 	seenID := map[string]bool{}
 	seenPath := map[string]bool{}
@@ -139,6 +170,13 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 				seenPath[r.Path] = true
 			}
 			all = append(all, r)
+		}
+	}
+	if len(all) == 0 {
+		for _, p := range e.providers {
+			if f, ok := p.(Fallback); ok {
+				all = append(all, f.Fallback(q)...)
+			}
 		}
 	}
 	if e.usage != nil {

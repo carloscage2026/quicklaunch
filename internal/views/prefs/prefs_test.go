@@ -9,8 +9,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/carloscage2026/quicklaunch/internal/commands"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
+	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 )
 
 // fakeHistory keeps favorites and a count.
@@ -287,7 +289,7 @@ func TestHistoryPage(t *testing.T) {
 
 func TestEveryControlHasAName(t *testing.T) {
 	f := newFixture(t, "darwin")
-	for _, page := range []string{"General", "Search", "Favorites & History"} {
+	for _, page := range []string{"General", "Search", "Keywords", "Favorites & History"} {
 		if err := f.tt.Click(page); err != nil {
 			t.Fatal(err)
 		}
@@ -299,5 +301,117 @@ func TestEveryControlHasAName(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestKeywordsPage(t *testing.T) {
+	f := newFixture(t, "darwin")
+	if err := f.tt.Click("Keywords"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"gg", "Google", "bd", "百度", "bing", "gh"} {
+		if !f.tt.HasExactText(want) {
+			t.Errorf("texts %q, want %q", f.tt.Texts(), want)
+		}
+	}
+
+	// A new keyword: the form says what is wrong until it is right.
+	if err := f.tt.Click("Add Keyword…"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Type a keyword.") {
+		t.Errorf("texts %q, want the empty keyword's error", f.tt.Texts())
+	}
+	// A field and its label share a name: a click focuses the field.
+	fill := func(label, text string) {
+		t.Helper()
+		if err := f.tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		f.tt.Key(theme.Primary, ui.KeyA)
+		f.tt.Type(text)
+	}
+	fill("Keyword", "gg")
+	if err := f.tt.Click("Open a folder or file"); err != nil {
+		t.Fatal(err)
+	}
+	fill("Path", "Projects")
+	if err := f.tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Another keyword is already “gg”.") {
+		t.Errorf("texts %q, want the duplicate's error", f.tt.Texts())
+	}
+	fill("Keyword", "ql")
+	if err := f.tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Type the full path, from the top of the disk.") {
+		t.Errorf("texts %q, want the relative path's error", f.tt.Texts())
+	}
+	fill("Path", "/Users/ada/Projects")
+	fill("Name", "Projects")
+	if err := f.tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	cmds := f.store.Get().Commands
+	if len(cmds) != 5 || !cmds[4].Equal(commands.Command{Keyword: "ql", Name: "Projects", Kind: commands.Open, Target: "/Users/ada/Projects"}) {
+		t.Fatalf("commands %+v", cmds)
+	}
+	if f.tt.HasText("Type the full path") {
+		t.Error("the form stayed open")
+	}
+
+	// A web search edited with a script's address is refused.
+	if err := f.tt.Click("Edit gg"); err != nil {
+		t.Fatal(err)
+	}
+	fill("Address, with {query} where the query goes", "javascript:alert('{query}')")
+	if err := f.tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasText("would open a file or run a script") || f.store.Get().Commands[0].Target != commands.Defaults()[0].Target {
+		t.Errorf("texts %q, commands %+v", f.tt.Texts(), f.store.Get().Commands[0])
+	}
+	if err := f.tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A program's arguments, one a line.
+	if err := f.tt.Click("Add Keyword…"); err != nil {
+		t.Fatal(err)
+	}
+	fill("Keyword", "rg")
+	if err := f.tt.Click("Run a program"); err != nil {
+		t.Fatal(err)
+	}
+	fill("Program", "rg")
+	if err := f.tt.Click("Arguments, one a line, with {query} where the query goes"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Type("--fixed-strings")
+	f.tt.Key(0, ui.KeyEnter)
+	f.tt.Type("{query}")
+	if err := f.tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.store.Get().Commands; len(got) != 6 || !slices.Equal(got[5].Args, []string{"--fixed-strings", "{query}"}) {
+		t.Fatalf("commands %+v", got)
+	}
+
+	if err := f.tt.Click("Remove bd"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.store.Get().Commands; len(got) != 5 || slices.ContainsFunc(got, func(c commands.Command) bool { return c.Keyword == "bd" }) {
+		t.Errorf("after removing bd: %+v", got)
+	}
+	if err := f.tt.Click("Restore Defaults"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.store.Get().Commands; len(got) != 4 {
+		t.Errorf("after restoring: %+v", got)
 	}
 }

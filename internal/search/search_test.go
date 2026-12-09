@@ -107,6 +107,40 @@ func TestEngineEmptyShows(t *testing.T) {
 	}
 }
 
+// claimer takes queries starting with "!".
+type claimer struct{ fakeProvider }
+
+func (c *claimer) Claim(q Query) ([]Result, bool) {
+	if q.Text[0] != '!' {
+		return nil, false
+	}
+	return []Result{{ID: "claimed", Kind: KindWeb, Query: q.Text[1:]}}, true
+}
+
+func (c *claimer) Fallback(q Query) []Result {
+	return []Result{{ID: "fallback", Kind: KindWeb, Query: q.Text}}
+}
+
+func TestEngineClaimAndFallback(t *testing.T) {
+	other := &fakeProvider{results: []Result{{ID: "x", Kind: KindFile, Title: "x"}}}
+	c := &claimer{}
+	e := NewEngine(10, other, c)
+	rs, err := e.Search(context.Background(), "!mygo")
+	if err != nil || !slices.Equal(ids(rs), []string{"claimed"}) || rs[0].Query != "mygo" {
+		t.Errorf("a claimed query = %+v, %v", rs, err)
+	}
+	if len(other.queries) != 0 {
+		t.Errorf("a claimed query asked the others: %+v", other.queries)
+	}
+	if rs, _ := e.Search(context.Background(), "x"); !slices.Equal(ids(rs), []string{"x"}) {
+		t.Errorf("a query with results got %q", ids(rs))
+	}
+	other.results = nil
+	if rs, _ := e.Search(context.Background(), "zzz"); !slices.Equal(ids(rs), []string{"fallback"}) || rs[0].Query != "zzz" {
+		t.Errorf("a query without results got %+v", rs)
+	}
+}
+
 func TestCompare(t *testing.T) {
 	rs := []Result{
 		{ID: "6", Kind: KindFile, Title: "b", Rank: 1},

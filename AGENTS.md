@@ -44,13 +44,14 @@ quicklaunch/
 ├── internal/
 │   ├── app/            组装：生命周期、托盘、窗口、依赖注入、日志
 │   ├── actions/        对结果的操作：打开、显示、复制、终端、废纸篓
+│   ├── commands/       关键字命令：网页搜索、打开文件夹或文件、运行程序；校验和参数替换，不执行
 │   ├── fsutil/         原子写文件：临时文件、fsync、rename
 │   ├── history/        使用记录：按周减半的使用频率、收藏、最近使用（history.json）
 │   ├── hotkey/         全局热键：默认值、回退、更换、录制时暂停
 │   ├── index/          文件索引：根目录、排除规则、扫描、紧凑存储、并行搜索、快照、监听与增量刷新
 │   ├── match/          匹配引擎：规范化、命中等级、拼音（全拼和首字母）、命中位置
 │   ├── permissions/    macOS 授权：完全磁盘访问检查、受保护的文件夹
-│   ├── search/         结果类型、合并排序；子包 apps（已安装应用）、files（文件索引）
+│   ├── search/         结果类型、合并排序；子包 apps（已安装应用）、files（文件索引）、keywords（关键字和兜底的网页搜索）
 │   ├── settings/       设置：settings.json 的读写、版本迁移、损坏时备份
 │   ├── system/         系统调用的接口 Shell、真实实现 Desktop 和测试用的 Fake，以及文件监听
 │   └── views/          界面：panel（搜索面板）、prefs（设置窗口）、icons（图标缓存）、theme（共享样式）

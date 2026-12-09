@@ -26,6 +26,7 @@ import (
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/search/apps"
 	"github.com/carloscage2026/quicklaunch/internal/search/files"
+	"github.com/carloscage2026/quicklaunch/internal/search/keywords"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
 	"github.com/carloscage2026/quicklaunch/internal/system"
 	"github.com/carloscage2026/quicklaunch/internal/views/icons"
@@ -50,13 +51,14 @@ type App struct {
 	settings *settings.Store
 	history  *history.Store
 
-	apps   *apps.Provider
-	index  *index.Index
-	engine *search.Engine
-	icons  *icons.Cache
-	hotkey *hotkey.Hotkey
-	perms  permissions.Checker
-	home   string
+	apps     *apps.Provider
+	keywords *keywords.Provider
+	index    *index.Index
+	engine   *search.Engine
+	icons    *icons.Cache
+	hotkey   *hotkey.Hotkey
+	perms    permissions.Checker
+	home     string
 
 	// indexPosted is set while a change of the index waits for the main
 	// thread, so a scan's progress posts one update at a time. The rest
@@ -148,16 +150,21 @@ func (a *App) Ready() {
 		SaveEvery:    5 * time.Minute,
 		Reconcile:    6 * time.Hour,
 	})
-	// The history first: what the user opened shows even where the file
-	// index keeps only its best matches, and a result found twice keeps
-	// the first provider's form (an app stays an app).
-	a.engine = search.NewEngine(search.DefaultLimit, a.history, a.apps, files.New(a.index, a.home))
+	// The keywords first, which take a query starting with one for
+	// themselves. Then the history: what the user opened shows even where
+	// the file index keeps only its best matches, and a result found twice
+	// keeps the first provider's form (an app stays an app).
+	a.keywords = keywords.New(a.settings.Get().Commands)
+	a.actions.Commands = a.keywords.Commands
+	a.engine = search.NewEngine(search.DefaultLimit, a.keywords, a.history, a.apps, files.New(a.index, a.home))
 	a.engine.SetUsage(a.history)
 	a.engine.SetEmpty(a.suggestions)
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)
+	// Open calls the runner as it is then, which the method value
+	// a.actions.Open would copy as it is now.
 	a.panel = panel.New(panel.Deps{
 		Search:         a.engine.Search,
-		Open:           a.actions.Open,
+		Open:           func(r search.Result) error { return a.actions.Open(r) },
 		Act:            a.act,
 		Changed:        a.index.Hint,
 		Used:           a.history.Used,
@@ -248,6 +255,7 @@ func (a *App) registerHotkey() {
 // settingsChanged applies what the user changed in the settings.
 func (a *App) settingsChanged(s settings.Settings) {
 	a.actions.TerminalApp = s.TerminalApp
+	a.keywords.Set(s.Commands)
 	a.configureIndex() // the index does nothing when what it covers is the same
 }
 

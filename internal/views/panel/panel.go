@@ -181,7 +181,7 @@ func (p *Panel) View() {
 		ui.Divider()
 		ui.Box().Style(resultsBox).Children(func() {
 			p.list = ui.List(results, func(r search.Result) string { return r.ID }, p.row).
-				Select(p.chosen).RowLabel(func(r search.Result) string { return r.Title }).
+				Select(p.chosen).RowLabel(RowTitle).
 				RowStyle(rowBox).OnActivate(func(search.Result) { p.open() }).
 				Label(locales.PanelResultsLabel).Style(list)
 			ui.Show(func() bool { return len(results()) == 0 }, func() {
@@ -271,13 +271,20 @@ func (p *Panel) row(r search.Result, lr ui.ListRow) {
 		}
 		return theme.Row
 	})).Children(func() {
-		if bitmap := p.deps.Icon(r); bitmap != nil {
-			ui.Image(bitmap).Style(theme.Icon)
-		} else {
-			ui.Avatar(r.Title, nil).Style(theme.Icon) // its initial
+		switch {
+		case r.Kind == search.KindWeb:
+			ui.Icon(globeIcon).Style(theme.Icon, glyph)
+		case r.Kind == search.KindCommand:
+			ui.Icon(commandIcon).Style(theme.Icon, glyph)
+		default:
+			if bitmap := p.deps.Icon(r); bitmap != nil {
+				ui.Image(bitmap).Style(theme.Icon)
+			} else {
+				ui.Avatar(r.Title, nil).Style(theme.Icon) // its initial
+			}
 		}
 		ui.Column().Style(names).Children(func() {
-			ui.Text(r.Title).Style(name)
+			ui.Text(func() string { return RowTitle(r) }).Style(name)
 			if r.Detail != "" {
 				// A long folder keeps its start and its end: "~/Projects/…/src".
 				ui.Text(r.Detail).Style(detail).TruncateMiddle()
@@ -292,6 +299,33 @@ func (p *Panel) row(r search.Result, lr ui.ListRow) {
 
 var starIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6-4.4-4.2 6-.9z"/></svg>`))
 
+// RowTitle is what a result's row says first, in the app's language: the
+// name of an app, a file or a folder, and what a web search or a command
+// does with the query.
+func RowTitle(r search.Result) string {
+	switch r.Kind {
+	case search.KindWeb:
+		if r.Query == "" {
+			return locales.PanelWebOpen(r.Title)
+		}
+		return locales.PanelWebSearch(r.Title, r.Query)
+	case search.KindCommand:
+		if r.Query != "" {
+			return locales.PanelCommandRun(r.Title, r.Query)
+		}
+	}
+	return r.Title
+}
+
+var (
+	globeIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`))
+	commandIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>`))
+	// glyph draws an icon of the theme's in a result's place of an image,
+	// in the row's color, which the chosen row changes, dimmed as the
+	// detail is.
+	glyph = s.Of(s.Padding(3), s.Opacity(0.75))
+)
+
 // KindLabel names a kind of result in the app's language.
 func KindLabel(k search.Kind) string {
 	switch k {
@@ -301,6 +335,10 @@ func KindLabel(k search.Kind) string {
 		return locales.KindFolder()
 	case search.KindFile:
 		return locales.KindFile()
+	case search.KindWeb:
+		return locales.KindWeb()
+	case search.KindCommand:
+		return locales.KindCommand()
 	}
 	return ""
 }

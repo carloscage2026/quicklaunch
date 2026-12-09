@@ -219,9 +219,11 @@ func (s *Store) change(fn func(now time.Time)) {
 	}
 }
 
-// Used records that the user opened r.
+// Used records that the user opened r: an app, a file or a folder. Web
+// searches and commands are what the user types again, not results to
+// suggest.
 func (s *Store) Used(r search.Result) {
-	if r.ID == "" {
+	if r.ID == "" || !remembered(r.Kind) {
 		return
 	}
 	s.change(func(now time.Time) {
@@ -236,8 +238,17 @@ func (s *Store) Used(r search.Result) {
 	})
 }
 
-// ToggleFavorite makes r a favorite, or no longer one, and reports which.
+// remembered reports whether the history keeps results of kind k.
+func remembered(k search.Kind) bool {
+	return k == search.KindApp || k == search.KindFolder || k == search.KindFile
+}
+
+// ToggleFavorite makes r a favorite, or no longer one, and reports which:
+// an app, a file or a folder; any other result is none.
 func (s *Store) ToggleFavorite(r search.Result) bool {
+	if !remembered(r.Kind) {
+		return false
+	}
 	var on bool
 	s.change(func(now time.Time) {
 		e := s.entries[r.ID]

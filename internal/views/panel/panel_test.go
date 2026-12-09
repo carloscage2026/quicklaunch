@@ -515,9 +515,95 @@ func TestKeys(t *testing.T) {
 }
 
 func TestKindLabel(t *testing.T) {
-	for k, want := range map[search.Kind]string{search.KindApp: "App", search.KindFolder: "Folder", search.KindFile: "File", 0: ""} {
+	for k, want := range map[search.Kind]string{
+		search.KindApp: "App", search.KindFolder: "Folder", search.KindFile: "File",
+		search.KindWeb: "Web Search", search.KindCommand: "Command", 0: "",
+	} {
 		if got := KindLabel(k); got != want {
 			t.Errorf("KindLabel(%d) = %q, want %q", k, got, want)
 		}
+	}
+}
+
+func TestRowTitle(t *testing.T) {
+	for _, tc := range []struct {
+		r    search.Result
+		want string
+	}{
+		{search.Result{Kind: search.KindWeb, Title: "Google", Query: "mygo"}, "Search Google for “mygo”"},
+		{search.Result{Kind: search.KindWeb, Title: "Google"}, "Open Google"},
+		{search.Result{Kind: search.KindCommand, Title: "Notes", Query: "todo"}, "Notes: “todo”"},
+		{search.Result{Kind: search.KindCommand, Title: "Projects"}, "Projects"},
+		{search.Result{Kind: search.KindFile, Title: "spec.md", Query: "spec"}, "spec.md"},
+	} {
+		if got := RowTitle(tc.r); got != tc.want {
+			t.Errorf("RowTitle(%+v) = %q, want %q", tc.r, got, tc.want)
+		}
+	}
+}
+
+// webRow is the row the keywords give for "bd 天气".
+var webRow = search.Result{ID: "web:bd", Kind: search.KindWeb, Title: "百度", Detail: "www.baidu.com",
+	URL: "https://www.baidu.com/s?wd=%E5%A4%A9%E6%B0%94", Keyword: "bd", Query: "天气"}
+
+// reply answers the panel's next search with rs, whatever it searched,
+// and runs the frame its results post.
+func (f *fixture) reply(rs ...search.Result) {
+	f.t.Helper()
+	req := <-f.searches
+	req.reply <- rs
+	for !f.tt.FrameRequested() {
+		runtime.Gosched()
+	}
+	f.tt.Frame()
+}
+
+func TestWebSearchRow(t *testing.T) {
+	f := newFixture(t)
+	if err := f.tt.Focus("Search"); err != nil {
+		t.Fatal(err)
+	}
+	f.tt.Type("bd 天气")
+	f.reply(webRow)
+	for _, want := range []string{"Search 百度 for “天气”", "www.baidu.com", "Web Search"} {
+		if !f.tt.HasExactText(want) {
+			t.Errorf("texts %q, want %q", f.tt.Texts(), want)
+		}
+	}
+	named := false
+	for _, a := range f.tt.AccessAll() {
+		named = named || a.Role == ui.RoleListItem && a.Name == "Search 百度 for “天气”"
+	}
+	if !named {
+		t.Error("the row does not read as what it does")
+	}
+
+	// A web search is opened, and has no other action: their shortcuts do
+	// nothing.
+	f.tt.Key(0, ui.KeyTab)
+	if got := menuItems(f.tt); !slices.Equal(got, []string{"Open"}) {
+		t.Errorf("menu %q, want Open alone", got)
+	}
+	f.tt.Key(0, ui.KeyEscape)
+	f.tt.Key(theme.Primary, ui.KeyD)
+	f.tt.Key(theme.Primary, ui.KeyEnter)
+	f.tt.Key(theme.Primary|ui.Shift, ui.KeyC)
+	f.tt.Frame()
+	if len(f.favorites) != 0 || len(f.acted) != 0 || f.hidden != 0 || f.tt.HasExactText("Removed from Favorites") {
+		t.Errorf("favorites %v, acted %q, hidden %d, texts %q: want nothing done", f.favorites, f.acted, f.hidden, f.tt.Texts())
+	}
+
+	f.tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(f.opened, []string{"web:bd"}) || f.hidden != 1 {
+		t.Errorf("opened %q, hidden %d times", f.opened, f.hidden)
+	}
+	setLocale(t, f.tt, "zh-Hans")
+	for _, want := range []string{"用 百度 搜索“天气”", "网页搜索"} {
+		if !f.tt.HasExactText(want) {
+			t.Errorf("texts in Chinese %q, want %q", f.tt.Texts(), want)
+		}
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
 	}
 }

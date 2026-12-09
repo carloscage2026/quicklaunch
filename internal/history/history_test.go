@@ -168,6 +168,14 @@ func TestPruneForgetsWhatCountsLeast(t *testing.T) {
 	}
 }
 
+func TestOnlyAppsFilesAndFolders(t *testing.T) {
+	s, _, _ := newStore(t)
+	s.Used(search.Result{ID: "web:gg", Kind: search.KindWeb, Title: "Google"})
+	if s.Count() != 0 || s.ToggleFavorite(search.Result{ID: "cmd:ql", Kind: search.KindCommand}) {
+		t.Errorf("the history kept a web search or a command: count %d", s.Count())
+	}
+}
+
 func TestOnChange(t *testing.T) {
 	s, _, _ := newStore(t)
 	changes := 0

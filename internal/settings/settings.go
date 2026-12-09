@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/carloscage2026/quicklaunch/internal/commands"
 	"github.com/carloscage2026/quicklaunch/internal/fsutil"
 )
 
@@ -39,6 +40,10 @@ type Settings struct {
 	TerminalApp string `json:"terminalApp,omitempty"`
 	// Index says what the file index covers beyond its defaults.
 	Index Index `json:"index"`
+	// Commands are the keywords: web searches and the user's commands.
+	// A file without them, as a new one, has commands.Defaults; one the
+	// user emptied keeps none.
+	Commands []commands.Command `json:"commands"`
 }
 
 // Index is what the user changed of what the file index covers.
@@ -58,6 +63,13 @@ func (s Settings) Clone() Settings {
 	s.Index.Roots = slices.Clone(s.Index.Roots)
 	s.Index.RemovedRoots = slices.Clone(s.Index.RemovedRoots)
 	s.Index.Exclude = slices.Clone(s.Index.Exclude)
+	if s.Commands != nil {
+		cmds := make([]commands.Command, len(s.Commands))
+		for i, c := range s.Commands {
+			cmds[i] = c.Clone()
+		}
+		s.Commands = cmds
+	}
 	return s
 }
 
@@ -69,7 +81,8 @@ func (x Index) Equal(o Index) bool {
 
 // Equal reports whether two settings are the same.
 func (s Settings) Equal(o Settings) bool {
-	return s.Hotkey == o.Hotkey && s.TerminalApp == o.TerminalApp && s.Index.Equal(o.Index)
+	return s.Hotkey == o.Hotkey && s.TerminalApp == o.TerminalApp && s.Index.Equal(o.Index) &&
+		slices.EqualFunc(s.Commands, o.Commands, commands.Command.Equal)
 }
 
 // migrations turn the file of a schema into the next one's: migrations[v]
@@ -99,6 +112,7 @@ type Store struct {
 // and the defaults are used. now tells the time, for those names.
 func Open(path string, now func() time.Time) (*Store, error) {
 	s := &Store{path: path, now: now, extra: map[string]json.RawMessage{}}
+	s.cur.Commands = commands.Defaults()
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -128,6 +142,7 @@ func decode(data []byte) (Settings, map[string]json.RawMessage, error) {
 	if keys == nil {
 		return Settings{}, nil, errors.New("settings: the file holds no object")
 	}
+	_, hasCommands := keys["commands"]
 	version := 0
 	if raw, ok := keys["schemaVersion"]; ok {
 		if err := json.Unmarshal(raw, &version); err != nil || version < 0 {
@@ -149,8 +164,14 @@ func decode(data []byte) (Settings, map[string]json.RawMessage, error) {
 	if err := dec.Decode(&s); err != nil {
 		return Settings{}, nil, err
 	}
+	switch {
+	case !hasCommands:
+		s.Commands = commands.Defaults() // a file from before commands
+	case s.Commands == nil:
+		s.Commands = []commands.Command{} // null: the user keeps none
+	}
 	// What Settings knows is written from it; the rest is kept as it is.
-	for _, k := range []string{"hotkey", "terminalApp", "index"} {
+	for _, k := range []string{"hotkey", "terminalApp", "index", "commands"} {
 		delete(keys, k)
 	}
 	return s, keys, nil

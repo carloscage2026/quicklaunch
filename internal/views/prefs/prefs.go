@@ -89,6 +89,7 @@ type Prefs struct {
 	lang       *ui.Signal[string]
 	terminal   *ui.Signal[string]
 	hidden     *ui.Signal[bool]
+	form       *form
 	ctx        *ui.Context
 }
 
@@ -111,6 +112,7 @@ func New(deps Deps) *Prefs {
 		lang:         ui.NewSignal(deps.Locale()),
 		terminal:     ui.NewSignal(cur.TerminalApp),
 		hidden:       ui.NewSignal(cur.Index.Hidden),
+		form:         newForm(),
 	}
 	deps.Settings.OnChange(func(v settings.Settings) { p.settings.Set(v) })
 	return p
@@ -152,6 +154,7 @@ func (p *Prefs) View() {
 		ui.Sidebar(p.Page, func() {
 			ui.SidebarItem("general", nil, locales.SettingsGeneral())
 			ui.SidebarItem("search", nil, locales.SettingsSearch())
+			ui.SidebarItem("keywords", nil, locales.SettingsKeywords())
 			ui.SidebarItem("history", nil, locales.SettingsHistory())
 		}).Label(locales.SettingsSectionsLabel).Style(side)
 		ui.Divider()
@@ -160,6 +163,8 @@ func (p *Prefs) View() {
 				switch p.Page.Get() {
 				case "search":
 					ui.Column().Style(pane).Children(p.searchPage)
+				case "keywords":
+					ui.Column().Style(pane).Children(p.keywordsPage)
 				case "history":
 					ui.Column().Style(pane).Children(p.historyPage)
 				default:

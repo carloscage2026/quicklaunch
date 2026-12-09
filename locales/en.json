@@ -60,6 +60,52 @@
   "@kindFile": {
     "description": "The tag of a result that is a file."
   },
+  "kindWeb": "Web Search",
+  "@kindWeb": {
+    "description": "The tag of a result that searches the web."
+  },
+  "kindCommand": "Command",
+  "@kindCommand": {
+    "description": "The tag of a result that runs a command the user set a keyword for."
+  },
+  "panelWebSearch": "Search {name} for “{query}”",
+  "@panelWebSearch": {
+    "description": "A row that searches the web: the search engine's name and the query.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Google"
+      },
+      "query": {
+        "type": "String",
+        "example": "mygo"
+      }
+    }
+  },
+  "panelWebOpen": "Open {name}",
+  "@panelWebOpen": {
+    "description": "A row of a web search typed without a query: it opens the search engine's page.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "panelCommandRun": "{name}: “{query}”",
+  "@panelCommandRun": {
+    "description": "A row of a command the user set a keyword for, with the text it gets.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Search code"
+      },
+      "query": {
+        "type": "String",
+        "example": "TODO"
+      }
+    }
+  },
   "panelFavorite": "Favorite",
   "@panelFavorite": {
     "description": "The accessible name of the star beside a result the user keeps among the favorites."
@@ -194,6 +240,10 @@
   "@settingsHistory": {
     "description": "The page of the favorites and the results opened lately."
   },
+  "settingsKeywords": "Keywords",
+  "@settingsKeywords": {
+    "description": "The page of the keywords: web searches and the user's commands."
+  },
   "settingsHotkey": "Hotkey",
   "@settingsHotkey": {
     "description": "The label of the field recording the global shortcut that shows the panel."
@@ -315,6 +365,132 @@
   "settingsClearHistory": "Clear History",
   "@settingsClearHistory": {
     "description": "The button that forgets the results opened lately, keeping the favorites."
+  },
+  "settingsKeywordsHint": "Type a keyword and a space in the panel, then what to search: “gg mygo” searches Google. A command opens a folder or a file, or runs a program with what you type as one argument, without a shell.",
+  "@settingsKeywordsHint": {
+    "description": "At the top of the Keywords page."
+  },
+  "settingsKeywordColumn": "Keyword",
+  "@settingsKeywordColumn": {
+    "description": "The label of a command's keyword."
+  },
+  "settingsNameColumn": "Name",
+  "@settingsNameColumn": {
+    "description": "The label of a command's name."
+  },
+  "settingsKindColumn": "Type",
+  "@settingsKindColumn": {
+    "description": "The label of what a command does."
+  },
+  "settingsKindURL": "Web search",
+  "@settingsKindURL": {
+    "description": "A command that opens a web address with the query in it."
+  },
+  "settingsKindOpen": "Open a folder or file",
+  "@settingsKindOpen": {
+    "description": "A command that opens a path."
+  },
+  "settingsKindRun": "Run a program",
+  "@settingsKindRun": {
+    "description": "A command that runs a program with the query as an argument."
+  },
+  "settingsTargetURL": "Address, with {placeholder} where the query goes",
+  "@settingsTargetURL": {
+    "description": "The label of a web search's address.",
+    "placeholders": {
+      "placeholder": {
+        "type": "String",
+        "example": "{query}"
+      }
+    }
+  },
+  "settingsTargetOpen": "Path",
+  "@settingsTargetOpen": {
+    "description": "The label of the path a command opens."
+  },
+  "settingsTargetRun": "Program",
+  "@settingsTargetRun": {
+    "description": "The label of the program a command runs: its name or its path."
+  },
+  "settingsArgs": "Arguments, one a line, with {placeholder} where the query goes",
+  "@settingsArgs": {
+    "description": "The label of a command's arguments.",
+    "placeholders": {
+      "placeholder": {
+        "type": "String",
+        "example": "{query}"
+      }
+    }
+  },
+  "settingsAddKeyword": "Add Keyword…",
+  "@settingsAddKeyword": {
+    "description": "The button adding a keyword."
+  },
+  "settingsEdit": "Edit {keyword}",
+  "@settingsEdit": {
+    "description": "The accessible name of the button editing a keyword.",
+    "placeholders": {
+      "keyword": {
+        "type": "String",
+        "example": "gg"
+      }
+    }
+  },
+  "settingsSave": "Save",
+  "@settingsSave": {
+    "description": "The button saving what the form holds."
+  },
+  "settingsCancel": "Cancel",
+  "@settingsCancel": {
+    "description": "The button closing the form without saving."
+  },
+  "settingsDefaults": "Restore Defaults",
+  "@settingsDefaults": {
+    "description": "The button putting back the keywords the app starts with."
+  },
+  "errKeywordEmpty": "Type a keyword.",
+  "@errKeywordEmpty": {
+    "description": "A form's error: the keyword is empty."
+  },
+  "errKeywordSpace": "A keyword has no spaces.",
+  "@errKeywordSpace": {
+    "description": "A form's error."
+  },
+  "errKeywordTaken": "Another keyword is already “{keyword}”.",
+  "@errKeywordTaken": {
+    "description": "A form's error.",
+    "placeholders": {
+      "keyword": {
+        "type": "String",
+        "example": "gg"
+      }
+    }
+  },
+  "errTargetEmpty": "Fill in what it opens or runs.",
+  "@errTargetEmpty": {
+    "description": "A form's error: the address, path or program is empty."
+  },
+  "errURL": "Type a web address, such as https://example.com/search?q={placeholder}.",
+  "@errURL": {
+    "description": "A form's error.",
+    "placeholders": {
+      "placeholder": {
+        "type": "String",
+        "example": "{query}"
+      }
+    }
+  },
+  "errScheme": "This address cannot be a web search: it would open a file or run a script.",
+  "@errScheme": {
+    "description": "A form's error, for file:, javascript: and data: addresses."
+  },
+  "errPath": "Type the full path, from the top of the disk.",
+  "@errPath": {
+    "description": "A form's error: the path is relative."
+  },
+  "errProgramQuery": "The query goes into the arguments, not the program.",
+  "@errProgramQuery": {
+    "description": "A form's error."
   },
   "trayOpenSettings": "Settings…",
   "@trayOpenSettings": {
