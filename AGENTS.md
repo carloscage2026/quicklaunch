@@ -51,11 +51,11 @@ quicklaunch/
 │   ├── hotkey/         全局热键：默认值、回退、更换、录制时暂停
 │   ├── index/          文件索引：根目录、排除规则、扫描、紧凑存储、并行搜索、快照、监听与增量刷新
 │   ├── match/          匹配引擎：规范化、命中等级、拼音（全拼和首字母）、命中位置
-│   ├── permissions/    macOS 授权：完全磁盘访问检查、受保护的文件夹
+│   ├── permissions/    macOS 授权：完全磁盘访问的检查和引导、受保护的文件夹
 │   ├── search/         结果类型、合并排序；子包 apps（已安装应用）、files（文件索引）、keywords（关键字和兜底的网页搜索）
 │   ├── settings/       设置：settings.json 的读写、版本迁移、损坏时备份
 │   ├── system/         系统调用的接口 Shell、真实实现 Desktop 和测试用的 Fake，以及文件监听
-│   └── views/          界面：panel（搜索面板）、prefs（设置窗口）、icons（图标缓存）、theme（共享样式）
+│   └── views/          界面：panel（搜索面板）、prefs（设置窗口和首次启动的欢迎窗口）、icons（图标缓存）、theme（共享样式）
 ├── tools/              开发工具：commitlint（提交信息校验），共享代码在 tools/internal
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
 ├── .github/            CI 工作流和 PR 模板

@@ -9,16 +9,32 @@ import (
 
 func TestIndexOptions(t *testing.T) {
 	roots := []string{"/Users/ada", "/Volumes/External"}
-	open := indexOptions("darwin", "/Users/ada", roots, settings.Index{}, true)
-	if len(open.Closed) != 0 || !slices.Equal(open.Roots, roots) || !slices.Contains(open.Exclude, "/Users/ada/Library") {
-		t.Errorf("with Full Disk Access: %+v", open)
+	protected := []string{"/Users/ada/Desktop", "/Users/ada/Documents", "/Users/ada/Downloads", "/Volumes/External"}
+	for _, tc := range []struct {
+		access   settings.Access
+		lastRun  string // the version that ran last; this one is 0.2.0
+		fullDisk bool
+		closed   []string
+	}{
+		{settings.AccessFull, "0.2.0", true, nil},
+		{"", "0.2.0", true, nil}, // Full Disk Access given outside the app reads them all too
+		{settings.AccessFolders, "0.2.0", false, nil},
+		{settings.AccessFolders, "0.1.0", false, protected}, // updated: held until the user allows them
+		{settings.AccessFolders, "0.1.0", true, nil},
+		{settings.AccessFull, "0.2.0", false, protected}, // given once, taken away since
+		{settings.AccessNone, "0.2.0", false, protected},
+		{"", "0.2.0", false, protected},
+	} {
+		user := settings.Settings{Access: tc.access, LastRunVersion: tc.lastRun, Index: settings.Index{Roots: []string{"/Users/ada/Work"}}}
+		got := indexOptions("darwin", "/Users/ada", roots, user, tc.fullDisk, "0.2.0")
+		if !slices.Equal(got.Closed, tc.closed) {
+			t.Errorf("access %q after %s, full disk %v: closed %q, want %q", tc.access, tc.lastRun, tc.fullDisk, got.Closed, tc.closed)
+		}
+		if !slices.Contains(got.Exclude, "/Users/ada/Library") || !slices.Equal(got.Roots, append(roots, "/Users/ada/Work")) {
+			t.Errorf("access %q after %s, full disk %v: %+v", tc.access, tc.lastRun, tc.fullDisk, got)
+		}
 	}
-	closed := indexOptions("darwin", "/Users/ada", roots, settings.Index{Roots: []string{"/Users/ada/Work", "/opt/data"}}, false)
-	want := []string{"/Users/ada/Desktop", "/Users/ada/Documents", "/Users/ada/Downloads", "/Volumes/External"}
-	if !slices.Equal(closed.Closed, want) {
-		t.Errorf("without Full Disk Access, closed %q, want %q", closed.Closed, want)
-	}
-	win := indexOptions("windows", `C:\Users\ada`, []string{`C:\`, `D:\`}, settings.Index{}, false)
+	win := indexOptions("windows", `C:\Users\ada`, []string{`C:\`, `D:\`}, settings.Settings{}, false, "0.2.0")
 	if len(win.Closed) != 0 || len(win.ExcludeNames) == 0 {
 		t.Errorf("Windows keeps nothing from the app: %+v", win)
 	}
@@ -31,12 +47,32 @@ func TestIndexOptionsFollowSettings(t *testing.T) {
 		Exclude:      []string{"/Users/ada/Downloads/old"},
 		Hidden:       true,
 	}
-	got := indexOptions("darwin", "/Users/ada", []string{"/Users/ada", "/Volumes/External"}, user, true)
+	got := indexOptions("darwin", "/Users/ada", []string{"/Users/ada", "/Volumes/External"}, settings.Settings{Index: user}, true, "")
 	if want := []string{"/Users/ada", "/Users/ada/Work"}; !slices.Equal(got.Roots, want) {
 		t.Errorf("roots %q, want %q", got.Roots, want)
 	}
 	if !slices.Contains(got.Exclude, "/Users/ada/Downloads/old") || !slices.Contains(got.Exclude, "/Users/ada/Library") || !got.Hidden {
 		t.Errorf("options %+v", got)
+	}
+}
+
+func TestFoldersHeld(t *testing.T) {
+	folders := settings.Settings{Access: settings.AccessFolders, LastRunVersion: "0.1.0"}
+	for _, tc := range []struct {
+		goos    string
+		user    settings.Settings
+		version string
+		want    bool
+	}{
+		{"darwin", folders, "0.2.0", true},
+		{"darwin", folders, "0.1.0", false},
+		{"darwin", settings.Settings{Access: settings.AccessFull, LastRunVersion: "0.1.0"}, "0.2.0", false},
+		{"darwin", settings.Settings{Access: settings.AccessNone, LastRunVersion: "0.1.0"}, "0.2.0", false},
+		{"windows", folders, "0.2.0", false},
+	} {
+		if got := foldersHeld(tc.goos, tc.user, tc.version); got != tc.want {
+			t.Errorf("foldersHeld(%s, %q after %q, %q) = %v, want %v", tc.goos, tc.user.Access, tc.user.LastRunVersion, tc.version, got, tc.want)
+		}
 	}
 }
 

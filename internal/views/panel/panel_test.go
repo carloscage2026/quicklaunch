@@ -35,6 +35,7 @@ type fixture struct {
 	// used records the results acted on, and favorites the IDs kept.
 	used      []string
 	favorites map[string]bool
+	allowed   int // times the user asked to give Full Disk Access
 }
 
 // request is a search the panel runs, waiting for its answer.
@@ -90,6 +91,7 @@ func newFixture(t *testing.T) *fixture {
 		},
 		Hide:         func() { f.hidden++ },
 		OpenSettings: func() { f.settings++ },
+		AllowAccess:  func() { f.allowed++ },
 		Icon:         func(search.Result) *ui.Bitmap { return nil },
 		GOOS:         "darwin",
 	})
@@ -634,6 +636,46 @@ func TestCalcRow(t *testing.T) {
 	}
 	if !f.tt.HasExactText("Result copied") || f.hidden != 0 || len(f.opened) != 0 {
 		t.Errorf("texts %q, hidden %d, opened %q", f.tt.Texts(), f.hidden, f.opened)
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
+	}
+}
+
+func TestAccessBanner(t *testing.T) {
+	f := newFixture(t)
+	if f.tt.HasText("Full Disk Access") || f.tt.HasExactText("Allow…") {
+		t.Error("the banner shows while the app has the access it needs")
+	}
+	f.p.Banner.Set(NoFullDisk)
+	f.tt.Frame()
+	if !f.tt.HasText("doesn't have Full Disk Access") {
+		t.Fatalf("texts %q, want the banner", f.tt.Texts())
+	}
+	if err := f.tt.Click("Allow…"); err != nil {
+		t.Fatal(err)
+	}
+	if f.allowed != 1 {
+		t.Errorf("Allow asked %d times, want 1", f.allowed)
+	}
+
+	// After an update, the folders macOS asks about wait for the user.
+	f.p.Banner.Set(FoldersHeld)
+	f.tt.Frame()
+	if !f.tt.HasText("was updated") || f.tt.HasText("Full Disk Access") {
+		t.Fatalf("texts %q, want the banner of the update", f.tt.Texts())
+	}
+	if err := f.tt.Click("Allow…"); err != nil {
+		t.Fatal(err)
+	}
+	if f.allowed != 2 {
+		t.Errorf("Allow asked %d times, want 2", f.allowed)
+	}
+
+	f.p.Banner.Set(NoBanner) // allowed
+	f.tt.Frame()
+	if f.tt.HasText("was updated") || f.tt.HasExactText("Allow…") {
+		t.Errorf("texts %q: the banner stayed", f.tt.Texts())
 	}
 	if u := f.tt.Untracked(); len(u) > 0 {
 		t.Errorf("signals read once, outside any binding, at %v", u)

@@ -204,6 +204,64 @@ func (msgs Messages) PanelHintCopy() string {
 	return Catalog.Format(msgs.locale, "panelHintCopy", nil)
 }
 
+// PanelNoAccess says "Quicklaunch doesn't have Full Disk Access: files in Desktop, Documents and Downloads don't show."
+// in the language the app shows.
+//
+// A banner over the results when the user chose Full Disk Access and the
+// app does not have it, as when they took it away in System Settings.
+func PanelNoAccess() string {
+	return i18n.Say(func(l string) string { return In(l).PanelNoAccess() })
+}
+
+// PanelNoAccess says "Quicklaunch doesn't have Full Disk Access: files in Desktop, Documents and Downloads don't show."
+// in the language of msgs.
+//
+// A banner over the results when the user chose Full Disk Access and the
+// app does not have it, as when they took it away in System Settings.
+func (msgs Messages) PanelNoAccess() string {
+	return Catalog.Format(msgs.locale, "panelNoAccess", nil)
+}
+
+// PanelFoldersHeld says "Quicklaunch was updated: allow it to read your Desktop, Documents and Downloads folders again. macOS may ask about each."
+// in the language the app shows.
+//
+// A banner over the results after an update, when the user chose to be
+// asked about each protected folder: the app reads them again only once
+// they allow it, since macOS may ask again.
+func PanelFoldersHeld() string {
+	return i18n.Say(func(l string) string { return In(l).PanelFoldersHeld() })
+}
+
+// PanelFoldersHeld says "Quicklaunch was updated: allow it to read your Desktop, Documents and Downloads folders again. macOS may ask about each."
+// in the language of msgs.
+//
+// A banner over the results after an update, when the user chose to be
+// asked about each protected folder: the app reads them again only once
+// they allow it, since macOS may ask again.
+func (msgs Messages) PanelFoldersHeld() string {
+	return Catalog.Format(msgs.locale, "panelFoldersHeld", nil)
+}
+
+// PanelAllowAccess says "Allow…"
+// in the language the app shows.
+//
+// The banner's button: opens System Settings where the user gives the app
+// Full Disk Access, or, after an update, reads the protected folders again,
+// which macOS may ask about.
+func PanelAllowAccess() string {
+	return i18n.Say(func(l string) string { return In(l).PanelAllowAccess() })
+}
+
+// PanelAllowAccess says "Allow…"
+// in the language of msgs.
+//
+// The banner's button: opens System Settings where the user gives the app
+// Full Disk Access, or, after an update, reads the protected folders again,
+// which macOS may ask about.
+func (msgs Messages) PanelAllowAccess() string {
+	return Catalog.Format(msgs.locale, "panelAllowAccess", nil)
+}
+
 // KindApp says "App"
 // in the language the app shows.
 //
@@ -1582,4 +1640,276 @@ func TrayOpenSettings() string {
 // The tray menu item that opens the settings window.
 func (msgs Messages) TrayOpenSettings() string {
 	return Catalog.Format(msgs.locale, "trayOpenSettings", nil)
+}
+
+// WelcomeTitle says "Welcome to Quicklaunch"
+// in the language the app shows.
+//
+// The title of the window shown at the first launch, and its heading. Keep
+// the app's name.
+func WelcomeTitle() string {
+	return i18n.Say(func(l string) string { return In(l).WelcomeTitle() })
+}
+
+// WelcomeTitle says "Welcome to Quicklaunch"
+// in the language of msgs.
+//
+// The title of the window shown at the first launch, and its heading. Keep
+// the app's name.
+func (msgs Messages) WelcomeTitle() string {
+	return Catalog.Format(msgs.locale, "welcomeTitle", nil)
+}
+
+// WelcomeHotkey says "Press this shortcut in any app to open the search panel. Quicklaunch keeps running in the {os, select, darwin {menu b…"
+// in the language the app shows.
+//
+// Under the welcome's heading, over the hotkey: what the hotkey does and
+// where the app's icon is.
+func WelcomeHotkey(os string) string {
+	return i18n.Say(func(l string) string { return In(l).WelcomeHotkey(os) })
+}
+
+// WelcomeHotkey says "Press this shortcut in any app to open the search panel. Quicklaunch keeps running in the {os, select, darwin {menu b…"
+// in the language of msgs.
+//
+// Under the welcome's heading, over the hotkey: what the hotkey does and
+// where the app's icon is.
+func (msgs Messages) WelcomeHotkey(os string) string {
+	return Catalog.Format(msgs.locale, "welcomeHotkey", map[string]any{"os": os})
+}
+
+// WelcomeDone says "Get Started"
+// in the language the app shows.
+//
+// The button that closes the welcome window and shows the search panel.
+func WelcomeDone() string {
+	return i18n.Say(func(l string) string { return In(l).WelcomeDone() })
+}
+
+// WelcomeDone says "Get Started"
+// in the language of msgs.
+//
+// The button that closes the welcome window and shows the search panel.
+func (msgs Messages) WelcomeDone() string {
+	return Catalog.Format(msgs.locale, "welcomeDone", nil)
+}
+
+// AccessTitle says "Protected Folders"
+// in the language the app shows.
+//
+// Heading, on the welcome window and the Search settings (macOS): how the
+// app reads the folders macOS protects.
+func AccessTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AccessTitle() })
+}
+
+// AccessTitle says "Protected Folders"
+// in the language of msgs.
+//
+// Heading, on the welcome window and the Search settings (macOS): how the
+// app reads the folders macOS protects.
+func (msgs Messages) AccessTitle() string {
+	return Catalog.Format(msgs.locale, "accessTitle", nil)
+}
+
+// AccessHint says "macOS asks before an app reads your Desktop, Documents and Downloads folders and external drives. Until you allow it,…"
+// in the language the app shows.
+//
+// Under the heading: why the app asks.
+func AccessHint() string {
+	return i18n.Say(func(l string) string { return In(l).AccessHint() })
+}
+
+// AccessHint says "macOS asks before an app reads your Desktop, Documents and Downloads folders and external drives. Until you allow it,…"
+// in the language of msgs.
+//
+// Under the heading: why the app asks.
+func (msgs Messages) AccessHint() string {
+	return Catalog.Format(msgs.locale, "accessHint", nil)
+}
+
+// AccessFull says "Full Disk Access (Recommended)"
+// in the language the app shows.
+//
+// A choice: give the app Full Disk Access in System Settings. Use the name
+// System Settings gives the permission.
+func AccessFull() string {
+	return i18n.Say(func(l string) string { return In(l).AccessFull() })
+}
+
+// AccessFull says "Full Disk Access (Recommended)"
+// in the language of msgs.
+//
+// A choice: give the app Full Disk Access in System Settings. Use the name
+// System Settings gives the permission.
+func (msgs Messages) AccessFull() string {
+	return Catalog.Format(msgs.locale, "accessFull", nil)
+}
+
+// AccessFullHint says "Allow it once in System Settings, and every folder and drive can be searched."
+// in the language the app shows.
+//
+// Under the choice of Full Disk Access.
+func AccessFullHint() string {
+	return i18n.Say(func(l string) string { return In(l).AccessFullHint() })
+}
+
+// AccessFullHint says "Allow it once in System Settings, and every folder and drive can be searched."
+// in the language of msgs.
+//
+// Under the choice of Full Disk Access.
+func (msgs Messages) AccessFullHint() string {
+	return Catalog.Format(msgs.locale, "accessFullHint", nil)
+}
+
+// AccessFolders says "Folder by Folder"
+// in the language the app shows.
+//
+// A choice: let macOS ask about each folder as the app reads it.
+func AccessFolders() string {
+	return i18n.Say(func(l string) string { return In(l).AccessFolders() })
+}
+
+// AccessFolders says "Folder by Folder"
+// in the language of msgs.
+//
+// A choice: let macOS ask about each folder as the app reads it.
+func (msgs Messages) AccessFolders() string {
+	return Catalog.Format(msgs.locale, "accessFolders", nil)
+}
+
+// AccessFoldersHint says "macOS asks about each folder the first time Quicklaunch reads it."
+// in the language the app shows.
+//
+// Under the choice of folder by folder.
+func AccessFoldersHint() string {
+	return i18n.Say(func(l string) string { return In(l).AccessFoldersHint() })
+}
+
+// AccessFoldersHint says "macOS asks about each folder the first time Quicklaunch reads it."
+// in the language of msgs.
+//
+// Under the choice of folder by folder.
+func (msgs Messages) AccessFoldersHint() string {
+	return Catalog.Format(msgs.locale, "accessFoldersHint", nil)
+}
+
+// AccessNone says "Don't Read Them"
+// in the language the app shows.
+//
+// A choice: the app never reads the protected folders.
+func AccessNone() string {
+	return i18n.Say(func(l string) string { return In(l).AccessNone() })
+}
+
+// AccessNone says "Don't Read Them"
+// in the language of msgs.
+//
+// A choice: the app never reads the protected folders.
+func (msgs Messages) AccessNone() string {
+	return Catalog.Format(msgs.locale, "accessNone", nil)
+}
+
+// AccessNoneHint says "Their files don't show in search. You can change this in Settings."
+// in the language the app shows.
+//
+// Under the choice of not reading them.
+func AccessNoneHint() string {
+	return i18n.Say(func(l string) string { return In(l).AccessNoneHint() })
+}
+
+// AccessNoneHint says "Their files don't show in search. You can change this in Settings."
+// in the language of msgs.
+//
+// Under the choice of not reading them.
+func (msgs Messages) AccessNoneHint() string {
+	return Catalog.Format(msgs.locale, "accessNoneHint", nil)
+}
+
+// AccessGranted says "Quicklaunch has Full Disk Access."
+// in the language the app shows.
+//
+// Shown under the choices once the app has Full Disk Access.
+func AccessGranted() string {
+	return i18n.Say(func(l string) string { return In(l).AccessGranted() })
+}
+
+// AccessGranted says "Quicklaunch has Full Disk Access."
+// in the language of msgs.
+//
+// Shown under the choices once the app has Full Disk Access.
+func (msgs Messages) AccessGranted() string {
+	return Catalog.Format(msgs.locale, "accessGranted", nil)
+}
+
+// AccessOpenSettings says "Open System Settings…"
+// in the language the app shows.
+//
+// The button that opens System Settings where the user gives the app Full
+// Disk Access, with a panel showing what to drag.
+func AccessOpenSettings() string {
+	return i18n.Say(func(l string) string { return In(l).AccessOpenSettings() })
+}
+
+// AccessOpenSettings says "Open System Settings…"
+// in the language of msgs.
+//
+// The button that opens System Settings where the user gives the app Full
+// Disk Access, with a panel showing what to drag.
+func (msgs Messages) AccessOpenSettings() string {
+	return Catalog.Format(msgs.locale, "accessOpenSettings", nil)
+}
+
+// AccessWaiting says "Waiting for Full Disk Access in System Settings…"
+// in the language the app shows.
+//
+// Shown while System Settings is open for the user to give the app Full
+// Disk Access.
+func AccessWaiting() string {
+	return i18n.Say(func(l string) string { return In(l).AccessWaiting() })
+}
+
+// AccessWaiting says "Waiting for Full Disk Access in System Settings…"
+// in the language of msgs.
+//
+// Shown while System Settings is open for the user to give the app Full
+// Disk Access.
+func (msgs Messages) AccessWaiting() string {
+	return Catalog.Format(msgs.locale, "accessWaiting", nil)
+}
+
+// AccessFoldersHeld says "Quicklaunch was updated and reads these folders again once you allow it. macOS may ask about each."
+// in the language the app shows.
+//
+// Under the choices (Search settings), after an update, when the user chose
+// folder by folder: why the folders are not read now.
+func AccessFoldersHeld() string {
+	return i18n.Say(func(l string) string { return In(l).AccessFoldersHeld() })
+}
+
+// AccessFoldersHeld says "Quicklaunch was updated and reads these folders again once you allow it. macOS may ask about each."
+// in the language of msgs.
+//
+// Under the choices (Search settings), after an update, when the user chose
+// folder by folder: why the folders are not read now.
+func (msgs Messages) AccessFoldersHeld() string {
+	return Catalog.Format(msgs.locale, "accessFoldersHeld", nil)
+}
+
+// AccessAllowFolders says "Allow…"
+// in the language the app shows.
+//
+// The button under accessFoldersHeld: the app reads the protected folders
+// again, which macOS may ask about.
+func AccessAllowFolders() string {
+	return i18n.Say(func(l string) string { return In(l).AccessAllowFolders() })
+}
+
+// AccessAllowFolders says "Allow…"
+// in the language of msgs.
+//
+// The button under accessFoldersHeld: the app reads the protected folders
+// again, which macOS may ask about.
+func (msgs Messages) AccessAllowFolders() string {
+	return Catalog.Format(msgs.locale, "accessAllowFolders", nil)
 }

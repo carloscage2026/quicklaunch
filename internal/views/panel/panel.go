@@ -40,6 +40,10 @@ type Deps struct {
 	Hide func()
 	// OpenSettings opens the settings window.
 	OpenSettings func()
+	// AllowAccess gives the app what the banner says it lacks, from the
+	// banner's button: Full Disk Access, which the user gives in System
+	// Settings, or the protected folders held after an update.
+	AllowAccess func()
 	// GOOS is the system whose actions and names the panel shows.
 	GOOS string
 	// Icon returns a result's icon, nil for none. It runs on the main
@@ -61,6 +65,8 @@ type Panel struct {
 	// Indexing is how many files and folders the index's scan found so
 	// far, -1 while it is not scanning.
 	Indexing *ui.Signal[int]
+	// Banner is what the banner over the results asks of the user.
+	Banner *ui.Signal[Banner]
 
 	// gen changes when what the results come from does, as when the apps
 	// are listed again: the results are searched again.
@@ -89,6 +95,7 @@ func New(deps Deps) *Panel {
 		Hotkey:   ui.NewSignal(""),
 		Loading:  ui.NewSignal(false),
 		Indexing: ui.NewSignal(-1),
+		Banner:   ui.NewSignal(NoBanner),
 		gen:      ui.NewSignal(0),
 		chosen:   ui.NewSignal(""),
 
@@ -98,6 +105,20 @@ func New(deps Deps) *Panel {
 		trashTarget: ui.NewSignal(search.Result{}),
 	}
 }
+
+// Banner is what the banner over the results asks of the user, on macOS.
+type Banner int
+
+const (
+	// NoBanner shows none.
+	NoBanner Banner = iota
+	// NoFullDisk says the app lacks the Full Disk Access the user chose,
+	// as when they took it away in System Settings.
+	NoFullDisk
+	// FoldersHeld says the app was updated and reads the protected
+	// folders again once the user allows it: macOS may ask about each.
+	FoldersHeld
+)
 
 // Refresh searches the query again, as when the apps or the files the
 // results come from changed.
@@ -127,6 +148,9 @@ var (
 	name       = s.SingleLine(true)
 	detail     = s.Of(s.FontSize(11), s.SingleLine(true), s.Opacity(0.75))
 	rowBox     = s.Of(s.Padding(0), s.Background(s.Transparent))
+	banner     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 16),
+		s.Background(s.Palette.Warning.Alpha(0.15)))
+	bannerText = s.Of(s.Grow(1), s.FontSize(12))
 )
 
 // View makes the panel's content. It runs once, as the panel is made.
@@ -179,6 +203,21 @@ func (p *Panel) View() {
 				OnTextKey(p.textKey).Label(locales.PanelSearchLabel).Style(field)
 		})
 		ui.Divider()
+		ui.Show(func() bool { return p.Banner.Get() != NoBanner }, func() {
+			ui.Row().Style(banner).Children(func() {
+				ui.Text(func() string {
+					if p.Banner.Get() == FoldersHeld {
+						return locales.PanelFoldersHeld()
+					}
+					return locales.PanelNoAccess()
+				}).Style(bannerText)
+				ui.Button(locales.PanelAllowAccess).OnClick(func() {
+					if p.deps.AllowAccess != nil {
+						p.deps.AllowAccess()
+					}
+				})
+			})
+		})
 		ui.Box().Style(resultsBox).Children(func() {
 			p.list = ui.List(results, func(r search.Result) string { return r.ID }, p.row).
 				Select(p.chosen).RowLabel(RowTitle).

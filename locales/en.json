@@ -52,6 +52,18 @@
   "@panelHintCopy": {
     "description": "The footer of the panel while a calculation is chosen, which Enter copies: as panelHintActions, with Copy for Open. Keep the key symbols."
   },
+  "panelNoAccess": "Quicklaunch doesn't have Full Disk Access: files in Desktop, Documents and Downloads don't show.",
+  "@panelNoAccess": {
+    "description": "A banner over the results when the user chose Full Disk Access and the app does not have it, as when they took it away in System Settings."
+  },
+  "panelFoldersHeld": "Quicklaunch was updated: allow it to read your Desktop, Documents and Downloads folders again. macOS may ask about each.",
+  "@panelFoldersHeld": {
+    "description": "A banner over the results after an update, when the user chose to be asked about each protected folder: the app reads them again only once they allow it, since macOS may ask again."
+  },
+  "panelAllowAccess": "Allow…",
+  "@panelAllowAccess": {
+    "description": "The banner's button: opens System Settings where the user gives the app Full Disk Access, or, after an update, reads the protected folders again, which macOS may ask about."
+  },
   "kindApp": "App",
   "@kindApp": {
     "description": "The tag of a result that is an application."
@@ -511,5 +523,75 @@
   "trayOpenSettings": "Settings…",
   "@trayOpenSettings": {
     "description": "The tray menu item that opens the settings window."
+  },
+  "welcomeTitle": "Welcome to Quicklaunch",
+  "@welcomeTitle": {
+    "description": "The title of the window shown at the first launch, and its heading. Keep the app's name."
+  },
+  "welcomeHotkey": "Press this shortcut in any app to open the search panel. Quicklaunch keeps running in the {os, select, darwin {menu bar} other {notification area}}.",
+  "@welcomeHotkey": {
+    "description": "Under the welcome's heading, over the hotkey: what the hotkey does and where the app's icon is.",
+    "placeholders": {
+      "os": {
+        "type": "String",
+        "example": "darwin"
+      }
+    }
+  },
+  "welcomeDone": "Get Started",
+  "@welcomeDone": {
+    "description": "The button that closes the welcome window and shows the search panel."
+  },
+  "accessTitle": "Protected Folders",
+  "@accessTitle": {
+    "description": "Heading, on the welcome window and the Search settings (macOS): how the app reads the folders macOS protects."
+  },
+  "accessHint": "macOS asks before an app reads your Desktop, Documents and Downloads folders and external drives. Until you allow it, their files don't show in search.",
+  "@accessHint": {
+    "description": "Under the heading: why the app asks."
+  },
+  "accessFull": "Full Disk Access (Recommended)",
+  "@accessFull": {
+    "description": "A choice: give the app Full Disk Access in System Settings. Use the name System Settings gives the permission."
+  },
+  "accessFullHint": "Allow it once in System Settings, and every folder and drive can be searched.",
+  "@accessFullHint": {
+    "description": "Under the choice of Full Disk Access."
+  },
+  "accessFolders": "Folder by Folder",
+  "@accessFolders": {
+    "description": "A choice: let macOS ask about each folder as the app reads it."
+  },
+  "accessFoldersHint": "macOS asks about each folder the first time Quicklaunch reads it.",
+  "@accessFoldersHint": {
+    "description": "Under the choice of folder by folder."
+  },
+  "accessNone": "Don't Read Them",
+  "@accessNone": {
+    "description": "A choice: the app never reads the protected folders."
+  },
+  "accessNoneHint": "Their files don't show in search. You can change this in Settings.",
+  "@accessNoneHint": {
+    "description": "Under the choice of not reading them."
+  },
+  "accessGranted": "Quicklaunch has Full Disk Access.",
+  "@accessGranted": {
+    "description": "Shown under the choices once the app has Full Disk Access."
+  },
+  "accessOpenSettings": "Open System Settings…",
+  "@accessOpenSettings": {
+    "description": "The button that opens System Settings where the user gives the app Full Disk Access, with a panel showing what to drag."
+  },
+  "accessWaiting": "Waiting for Full Disk Access in System Settings…",
+  "@accessWaiting": {
+    "description": "Shown while System Settings is open for the user to give the app Full Disk Access."
+  },
+  "accessFoldersHeld": "Quicklaunch was updated and reads these folders again once you allow it. macOS may ask about each.",
+  "@accessFoldersHeld": {
+    "description": "Under the choices (Search settings), after an update, when the user chose folder by folder: why the folders are not read now."
+  },
+  "accessAllowFolders": "Allow…",
+  "@accessAllowFolders": {
+    "description": "The button under accessFoldersHeld: the app reads the protected folders again, which macOS may ask about."
   }
 }

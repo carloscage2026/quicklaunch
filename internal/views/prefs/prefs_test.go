@@ -64,6 +64,8 @@ type fixture struct {
 	rebuilt int
 	told    []string
 	history *fakeHistory
+	guide   *guide
+	allowed int // times the user let the app read the held folders
 }
 
 func newFixture(t *testing.T, goos string) *fixture {
@@ -73,7 +75,8 @@ func newFixture(t *testing.T, goos string) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{t: t, store: store, hotkey: &fakeHotkey{current: "Alt+Shift+Space", taken: map[string]bool{}},
-		history: &fakeHistory{count: 3, favorites: []search.Result{{ID: "app:safari", Title: "Safari", Detail: "Applications"}}}}
+		history: &fakeHistory{count: 3, favorites: []search.Result{{ID: "app:safari", Title: "Safari", Detail: "Applications"}}},
+		guide:   &guide{}}
 	f.p = New(Deps{
 		Settings:       store,
 		Hotkey:         f.hotkey,
@@ -87,6 +90,9 @@ func newFixture(t *testing.T, goos string) *fixture {
 		Rebuild:        func() { f.rebuilt++ },
 		History:        f.history,
 		GOOS:           goos,
+
+		GuideFullDiskAccess: f.guide.start,
+		AllowFolders:        func() { f.allowed++ },
 	})
 	f.p.DefaultRoots.Set([]string{"/Users/ada", "/Volumes/External"})
 	f.tt = ui.NewTester(f.p.View, 700, 600)
@@ -130,8 +136,8 @@ func TestRecordTakenHotkey(t *testing.T) {
 	if !f.tt.HasText("is used by another app") {
 		t.Errorf("texts %q, want why", f.tt.Texts())
 	}
-	if f.p.hotkey.Peek().Accelerator() != "Alt+Shift+Space" {
-		t.Errorf("the field shows %q, want the hotkey kept", f.p.hotkey.Peek().Accelerator())
+	if f.p.hk.value.Peek().Accelerator() != "Alt+Shift+Space" {
+		t.Errorf("the field shows %q, want the hotkey kept", f.p.hk.value.Peek().Accelerator())
 	}
 }
 
@@ -220,6 +226,77 @@ func TestLocations(t *testing.T) {
 	}
 	if got := f.store.Get().Index.Roots; len(got) != 0 {
 		t.Errorf("a canceled dialog added %q", got)
+	}
+}
+
+func TestAccessOnSearchPage(t *testing.T) {
+	f := newFixture(t, "darwin")
+	f.p.FullDisk.Set(true)
+	if err := f.tt.Click("Search"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Protected Folders") {
+		t.Fatalf("texts %q, want the choice of access", f.tt.Texts())
+	}
+	if err := f.tt.Click("Full Disk Access (Recommended)"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.store.Get().Access; got != settings.AccessFull || !f.tt.HasExactText("Quicklaunch has Full Disk Access.") {
+		t.Errorf("access %q, texts %q", got, f.tt.Texts())
+	}
+	if f.guide.calls != 0 {
+		t.Errorf("the app has the access, yet a guide started")
+	}
+}
+
+func TestFoldersHeldOnSearchPage(t *testing.T) {
+	f := newFixture(t, "darwin")
+	if err := f.store.Update(func(v *settings.Settings) { v.Access = settings.AccessFolders }); err != nil {
+		t.Fatal(err)
+	}
+	f.p.Refresh()
+	if err := f.tt.Click("Search"); err != nil {
+		t.Fatal(err)
+	}
+	if f.tt.HasText("was updated") {
+		t.Errorf("texts %q: the folders are not held", f.tt.Texts())
+	}
+	f.p.FoldersHeld.Set(true) // after an update
+	f.tt.Frame()
+	if !f.tt.HasText("was updated") {
+		t.Fatalf("texts %q, want why the folders are not read", f.tt.Texts())
+	}
+	if err := f.tt.Click("Allow…"); err != nil {
+		t.Fatal(err)
+	}
+	if f.allowed != 1 {
+		t.Errorf("Allow let the folders be read %d times, want 1", f.allowed)
+	}
+	f.p.FoldersHeld.Set(false)
+	f.tt.Frame()
+	if f.tt.HasText("was updated") {
+		t.Errorf("texts %q: the note stayed", f.tt.Texts())
+	}
+	// Another choice reads them not, or reads them all: nothing waits.
+	f.p.FoldersHeld.Set(true)
+	if err := f.tt.Click("Don't Read Them"); err != nil {
+		t.Fatal(err)
+	}
+	if f.tt.HasText("was updated") {
+		t.Errorf("texts %q: the note shows for another choice", f.tt.Texts())
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
+	}
+}
+
+func TestNoAccessChoiceOnWindows(t *testing.T) {
+	f := newFixture(t, "windows")
+	if err := f.tt.Click("Search"); err != nil {
+		t.Fatal(err)
+	}
+	if f.tt.HasExactText("Protected Folders") {
+		t.Error("Windows keeps no folders from apps, yet the page asks about them")
 	}
 }
 

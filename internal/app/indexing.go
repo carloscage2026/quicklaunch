@@ -11,30 +11,33 @@ import (
 
 // indexOptions returns what the index covers on goos: the default roots
 // found there, without those the user removed and with those they added,
-// and the system's folders left out with those the user excluded. Without
-// Full Disk Access (fullDisk) on macOS, the folders the system asks the
-// user about before the app reads them, Desktop, Documents, Downloads and
-// external drives, are closed: the index keeps their names but never
-// looks in, which would show the user a prompt from the background.
-func indexOptions(goos, home string, defaults []string, user settings.Index, fullDisk bool) index.Options {
+// and the system's folders left out with those the user excluded. On
+// macOS, the folders the system asks the user about before the app reads
+// them, Desktop, Documents, Downloads and external drives, are closed
+// unless the app has Full Disk Access (fullDisk) or the user chose to be
+// asked about each and the app, at version, does not hold them
+// (foldersHeld): the index keeps their names but never looks in, which
+// would show the user a prompt from the background.
+func indexOptions(goos, home string, defaults []string, user settings.Settings, fullDisk bool, version string) index.Options {
 	var roots []string
 	for _, r := range defaults {
-		if !slices.Contains(user.RemovedRoots, r) {
+		if !slices.Contains(user.Index.RemovedRoots, r) {
 			roots = append(roots, r)
 		}
 	}
-	for _, r := range user.Roots {
+	for _, r := range user.Index.Roots {
 		if !slices.Contains(roots, r) {
 			roots = append(roots, r)
 		}
 	}
 	opts := index.Options{
 		Roots:        roots,
-		Exclude:      append(index.DefaultExcludes(goos, home, os.Getenv), user.Exclude...),
+		Exclude:      append(index.DefaultExcludes(goos, home, os.Getenv), user.Index.Exclude...),
 		ExcludeNames: index.DefaultExcludeNames,
-		Hidden:       user.Hidden,
+		Hidden:       user.Index.Hidden,
 	}
-	if goos == "darwin" && !fullDisk {
+	asked := user.Access == settings.AccessFolders && !foldersHeld(goos, user, version)
+	if goos == "darwin" && !fullDisk && !asked {
 		opts.Closed = permissions.Protected(goos, home)
 		for _, r := range roots {
 			if r != home && len(r) > len("/Volumes/") && r[:len("/Volumes/")] == "/Volumes/" {
@@ -43,4 +46,15 @@ func indexOptions(goos, home string, defaults []string, user settings.Index, ful
 		}
 	}
 	return opts
+}
+
+// foldersHeld reports whether the app, at version, waits for the user to
+// allow it before it reads the folders macOS protects again: on macOS,
+// after an update, for a user who chose to be asked about each folder.
+// macOS may ask about them again, as when the update changed the app's
+// signature, and a prompt that came from the background as the app starts
+// would surprise the user. The version noted as the user allows them
+// (settings.Settings.LastRunVersion) lets them be read again.
+func foldersHeld(goos string, user settings.Settings, version string) bool {
+	return goos == "darwin" && user.Access == settings.AccessFolders && user.LastRunVersion != version
 }

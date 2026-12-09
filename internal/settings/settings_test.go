@@ -98,6 +98,41 @@ func TestUpdateWritesAndReadsBack(t *testing.T) {
 	}
 }
 
+func TestAccessAndOnboarded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s, err := Open(path, fixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get(); got.Access != "" || got.Onboarded {
+		t.Errorf("a new file: access %q, onboarded %v; want neither chosen", got.Access, got.Onboarded)
+	}
+	var told int
+	s.OnChange(func(Settings) { told++ })
+	if err := s.Update(func(v *Settings) { v.Access = AccessFolders }); err != nil || told != 1 {
+		t.Fatalf("changing the access: %v, told %d times", err, told)
+	}
+	if err := s.Update(func(v *Settings) { v.Onboarded = true }); err != nil || told != 2 {
+		t.Fatalf("onboarding: %v, told %d times", err, told)
+	}
+	if err := s.Update(func(v *Settings) { v.LastRunVersion = "0.2.0" }); err != nil || told != 3 {
+		t.Fatalf("noting the version: %v, told %d times", err, told)
+	}
+	again, err := Open(path, fixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Get(); got.Access != AccessFolders || !got.Onboarded || got.LastRunVersion != "0.2.0" {
+		t.Errorf("read back access %q, onboarded %v, version %q", got.Access, got.Onboarded, got.LastRunVersion)
+	}
+	data, _ := os.ReadFile(path)
+	for _, want := range []string{`"access": "folders"`, `"onboarded": true`, `"lastRunVersion": "0.2.0"`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("file %s, want %s", data, want)
+		}
+	}
+}
+
 func TestGetReturnsCopies(t *testing.T) {
 	s, _ := Open(filepath.Join(t.TempDir(), "settings.json"), fixed)
 	if err := s.Update(func(v *Settings) { v.Index.Exclude = []string{"/a"} }); err != nil {

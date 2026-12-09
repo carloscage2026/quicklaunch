@@ -1,5 +1,6 @@
 // Package settings keeps what the user chose in settings.json, in the
-// app's data folder: the hotkey, the terminal and what the index covers.
+// app's data folder: the hotkey, the terminal, what the index covers and
+// how it reads the folders macOS protects, and the keywords.
 // The file is written atomically; one that cannot be read is set aside
 // and the defaults used, and keys it holds that this version does not
 // know, written by a newer one, are kept.
@@ -44,7 +45,31 @@ type Settings struct {
 	// A file without them, as a new one, has commands.Defaults; one the
 	// user emptied keeps none.
 	Commands []commands.Command `json:"commands"`
+	// Access is how the app reads the folders macOS protects, "" until
+	// the user chooses, which is as AccessNone.
+	Access Access `json:"access,omitempty"`
+	// Onboarded is set once the user has seen the welcome window.
+	Onboarded bool `json:"onboarded,omitempty"`
+	// LastRunVersion is the version of the app that ran last, which tells
+	// the first launch after an update.
+	LastRunVersion string `json:"lastRunVersion,omitempty"`
 }
+
+// Access is how the app reads the folders macOS keeps from apps until the
+// user allows each: Desktop, Documents, Downloads and external drives.
+type Access string
+
+// The ways of reading them.
+const (
+	// AccessFull reads them with Full Disk Access, which the user gives
+	// the app in System Settings. Without it, they are as with AccessNone.
+	AccessFull Access = "full"
+	// AccessFolders reads them, which has macOS ask the user about each
+	// the first time.
+	AccessFolders Access = "folders"
+	// AccessNone never reads them: the index keeps their names alone.
+	AccessNone Access = "none"
+)
 
 // Index is what the user changed of what the file index covers.
 type Index struct {
@@ -82,7 +107,8 @@ func (x Index) Equal(o Index) bool {
 // Equal reports whether two settings are the same.
 func (s Settings) Equal(o Settings) bool {
 	return s.Hotkey == o.Hotkey && s.TerminalApp == o.TerminalApp && s.Index.Equal(o.Index) &&
-		slices.EqualFunc(s.Commands, o.Commands, commands.Command.Equal)
+		slices.EqualFunc(s.Commands, o.Commands, commands.Command.Equal) && s.Access == o.Access &&
+		s.Onboarded == o.Onboarded && s.LastRunVersion == o.LastRunVersion
 }
 
 // migrations turn the file of a schema into the next one's: migrations[v]
@@ -171,7 +197,7 @@ func decode(data []byte) (Settings, map[string]json.RawMessage, error) {
 		s.Commands = []commands.Command{} // null: the user keeps none
 	}
 	// What Settings knows is written from it; the rest is kept as it is.
-	for _, k := range []string{"hotkey", "terminalApp", "index", "commands"} {
+	for _, k := range []string{"hotkey", "terminalApp", "index", "commands", "access", "onboarded", "lastRunVersion"} {
 		delete(keys, k)
 	}
 	return s, keys, nil

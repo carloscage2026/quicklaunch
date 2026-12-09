@@ -1,6 +1,9 @@
 // Package prefs is the settings window: the hotkey, login, language and
 // terminal on its General page, and what the file index covers on its
 // Search page. Each change is saved as it is made, and applies at once.
+// The welcome window of the first launch is here too: it shares the
+// hotkey's field and, on macOS, the choice of how the app reads the
+// folders the system protects.
 package prefs
 
 import (
@@ -63,6 +66,13 @@ type Deps struct {
 	History History
 	// GOOS is the system the settings are for.
 	GOOS string
+	// GuideFullDiskAccess opens System Settings for the user to give the
+	// app Full Disk Access, off the main thread, and calls done on the
+	// main thread with whether the app has it then.
+	GuideFullDiskAccess func(done func(granted bool))
+	// AllowFolders lets the app read the folders it asks macOS about
+	// again, which it holds after an update (FoldersHeld).
+	AllowFolders func()
 }
 
 // Prefs is the state of the settings window, in signals. Its methods run
@@ -80,17 +90,21 @@ type Prefs struct {
 	// reads again as it changes.
 	Favorites  *ui.Signal[[]search.Result]
 	Remembered *ui.Signal[int]
+	// FullDisk is whether the app has Full Disk Access, and FoldersHeld
+	// whether it holds the folders it asks macOS about after an update,
+	// which the app tells.
+	FullDisk    *ui.Signal[bool]
+	FoldersHeld *ui.Signal[bool]
 
 	settings *ui.Signal[settings.Settings]
-	hotkey   *ui.Signal[ui.KeyShortcut]
-	// hotkeyNote says why the hotkey is not what the user recorded.
-	hotkeyNote *ui.Signal[string]
-	login      *ui.Signal[bool]
-	lang       *ui.Signal[string]
-	terminal   *ui.Signal[string]
-	hidden     *ui.Signal[bool]
-	form       *form
-	ctx        *ui.Context
+	hk       *hotkeyField
+	access   *access
+	login    *ui.Signal[bool]
+	lang     *ui.Signal[string]
+	terminal *ui.Signal[string]
+	hidden   *ui.Signal[bool]
+	form     *form
+	ctx      *ui.Context
 }
 
 // New returns the settings window's state, read from the settings and the
@@ -105,31 +119,27 @@ func New(deps Deps) *Prefs {
 		Indexing:     ui.NewSignal(-1),
 		Favorites:    ui.NewSignalFunc(deps.History.Favorites(), slices.Equal[[]search.Result]),
 		Remembered:   ui.NewSignal(deps.History.Count()),
+		FullDisk:     ui.NewSignal(false),
+		FoldersHeld:  ui.NewSignal(false),
 		settings:     ui.NewSignalFunc(cur, settings.Settings.Equal),
-		hotkey:       ui.NewSignal(parse(deps.Hotkey.Current())),
-		hotkeyNote:   ui.NewSignal(""),
 		login:        ui.NewSignal(deps.OpenAtLogin()),
 		lang:         ui.NewSignal(deps.Locale()),
 		terminal:     ui.NewSignal(cur.TerminalApp),
 		hidden:       ui.NewSignal(cur.Index.Hidden),
 		form:         newForm(),
 	}
+	p.hk = newHotkeyField(deps.Hotkey, p.update, deps.HotkeyChanged)
+	p.access = newAccess(deps.Settings, p.update, deps.GuideFullDiskAccess, p.FullDisk)
+	p.access.held, p.access.allowFolders = p.FoldersHeld, deps.AllowFolders
 	deps.Settings.OnChange(func(v settings.Settings) { p.settings.Set(v) })
 	return p
 }
 
-func parse(acc string) ui.KeyShortcut {
-	k, err := ui.ParseKeyShortcut(acc)
-	if err != nil {
-		return ui.KeyShortcut{}
-	}
-	return k
-}
-
 // Refresh reads again what may have changed outside the window: the
-// hotkey and starting at login, as the window shows.
+// hotkey, starting at login and the access, as the window shows.
 func (p *Prefs) Refresh() {
-	p.hotkey.Set(parse(p.deps.Hotkey.Current()))
+	p.hk.refresh()
+	p.access.refresh()
 	p.login.Set(p.deps.OpenAtLogin())
 	p.lang.Set(p.deps.Locale())
 }
@@ -187,10 +197,7 @@ func (p *Prefs) update(fn func(*settings.Settings)) {
 func (p *Prefs) generalPage() {
 	ui.Column().Style(section).Children(func() {
 		ui.Text(locales.SettingsHotkey).Style(heading)
-		ui.ShortcutRecorder(p.hotkey).OnRecording(p.recording).Label(locales.SettingsHotkey())
-		ui.Show(func() bool { return p.hotkeyNote.Get() != "" }, func() {
-			ui.Text(p.hotkeyNote.Get).Style(warning)
-		})
+		p.hk.view()
 		ui.Text(locales.SettingsHotkeyHint).Style(note)
 	})
 	ui.Column().Style(section).Children(func() {
@@ -239,38 +246,6 @@ func (p *Prefs) generalPage() {
 	}
 }
 
-// recording pauses the global hotkey while the user records one, as the
-// system would take the keys first, and registers what they recorded.
-func (p *Prefs) recording(on bool) {
-	if on {
-		p.deps.Hotkey.Pause()
-		return
-	}
-	before := p.deps.Hotkey.Current()
-	if err := p.deps.Hotkey.Resume(); err != nil {
-		slog.Warn("the hotkey was taken while it was recorded", "err", err)
-	}
-	acc := p.hotkey.Peek().Accelerator()
-	if err := p.deps.Hotkey.Set(acc); err != nil {
-		slog.Warn("registering the recorded hotkey failed", "err", err)
-		p.hotkeyNote.Set(locales.SettingsHotkeyTaken(p.hotkey.Peek().String()))
-		p.hotkey.Set(parse(p.deps.Hotkey.Current()))
-		return
-	}
-	p.hotkeyNote.Set("")
-	if acc == "" {
-		p.hotkeyNote.Set(locales.SettingsHotkeyNone())
-	}
-	saved := acc
-	if saved == "" {
-		saved = settings.HotkeyNone
-	}
-	p.update(func(v *settings.Settings) { v.Hotkey = saved })
-	if acc != before && p.deps.HotkeyChanged != nil {
-		p.deps.HotkeyChanged(acc)
-	}
-}
-
 // location is a row of the indexed locations.
 type location struct {
 	path string
@@ -296,6 +271,9 @@ func (p *Prefs) locations() []location {
 }
 
 func (p *Prefs) searchPage() {
+	if p.deps.GOOS == "darwin" {
+		p.access.view()
+	}
 	ui.Column().Style(section).Children(func() {
 		ui.Text(locales.SettingsLocations).Style(heading)
 		ui.For(p.locations, func(l location) string { return l.path }, func(l location) {

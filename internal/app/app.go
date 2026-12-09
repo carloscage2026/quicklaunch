@@ -58,8 +58,9 @@ type App struct {
 	engine   *search.Engine
 	icons    *icons.Cache
 	hotkey   *hotkey.Hotkey
-	perms    permissions.Checker
+	perms    permissions.Service
 	home     string
+	version  string // the app's, "" in development
 
 	// indexPosted is set while a change of the index waits for the main
 	// thread, so a scan's progress posts one update at a time. The rest
@@ -68,19 +69,27 @@ type App struct {
 	indexPosted  atomic.Bool
 	lastIndexGen uint64
 	// roots are the roots the index was last given; rootsBusy is set while
-	// a goroutine looks for them.
+	// a goroutine looks for them. fullDisk is whether the app had Full
+	// Disk Access then.
 	roots     []string
 	rootsBusy bool
-	// stop ends the app's goroutines, as it quits.
-	stop context.CancelFunc
+	fullDisk  bool
+	// ctx is done as the app quits, which stop does: it ends the app's
+	// goroutines. stopGuide closes the Full Disk Access guide under way.
+	ctx       context.Context
+	stop      context.CancelFunc
+	stopGuide context.CancelFunc
 
 	panel    *panel.Panel
 	panelWin *mygo.Window
 	tray     *mygo.Tray
 	// prefs and prefsWin are the settings window, made the first time it
-	// opens.
-	prefs    *prefs.Prefs
-	prefsWin *mygo.Window
+	// opens; welcome and welcomeWin the window of the first launch, while
+	// it shows.
+	prefs      *prefs.Prefs
+	prefsWin   *mygo.Window
+	welcome    *prefs.Welcome
+	welcomeWin *mygo.Window
 
 	// listingApps is set while a goroutine lists the installed apps.
 	listingApps bool
@@ -101,7 +110,8 @@ func New() (*App, error) {
 	if a.logs, err = setupLogging(dir, mygo.IsDev()); err != nil {
 		return nil, err
 	}
-	slog.Info("starting", "version", mygo.App.Version(), "dev", mygo.IsDev(), "os", runtime.GOOS)
+	a.version = mygo.App.Version()
+	slog.Info("starting", "version", a.version, "dev", mygo.IsDev(), "os", runtime.GOOS)
 	data, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return nil, err
@@ -109,6 +119,7 @@ func New() (*App, error) {
 	if a.settings, err = settings.Open(filepath.Join(data, "settings.json"), time.Now); err != nil {
 		return nil, err
 	}
+	a.noteVersion()
 	a.actions.TerminalApp = a.settings.Get().TerminalApp
 	if a.history, err = history.Open(filepath.Join(data, "history.json"), time.Now); err != nil {
 		return nil, err
@@ -173,6 +184,7 @@ func (a *App) Ready() {
 		ToggleFavorite: a.history.ToggleFavorite,
 		Hide:           a.HidePanel,
 		OpenSettings:   a.OpenSettings,
+		AllowAccess:    a.allowAccess,
 		Icon:           a.icons.For,
 		GOOS:           runtime.GOOS,
 	})
@@ -217,12 +229,139 @@ func (a *App) Ready() {
 		slog.Error("no tray icon", "err", err)
 	}
 	a.listApps()
-	var ctx context.Context
-	ctx, a.stop = context.WithCancel(context.Background())
+	a.ctx, a.stop = context.WithCancel(context.Background())
 	a.configureIndex()
-	go a.watchVolumes(ctx)
-	if !mygo.App.WasOpenedAtLogin() {
+	go a.watchVolumes(a.ctx)
+	switch {
+	case !a.settings.Get().Onboarded:
+		a.showWelcome()
+	case !mygo.App.WasOpenedAtLogin():
 		a.ShowPanel() // started by the user: show what it does
+	}
+}
+
+// showWelcome shows the window of the first launch. Closed, by its button
+// or as any window, it shows no more, and the panel shows.
+func (a *App) showWelcome() {
+	a.welcome = prefs.NewWelcome(prefs.WelcomeDeps{
+		Settings:            a.settings,
+		Hotkey:              a.hotkey,
+		HotkeyChanged:       a.hotkeyChanged,
+		GuideFullDiskAccess: a.guideFullDiskAccess,
+		Done:                func() { a.welcomeWin.Close() },
+		GOOS:                runtime.GOOS,
+	})
+	a.welcome.FullDisk.Set(a.fullDisk)
+	height := 300
+	if runtime.GOOS == "darwin" {
+		height = 520 // with the choice of access
+	}
+	a.welcomeWin = mygo.NewWindow(mygo.WindowOptions{
+		Title:     locales.WelcomeTitle(),
+		Width:     560,
+		Height:    height,
+		MinWidth:  480,
+		MinHeight: 280,
+		Hidden:    true,
+		Content:   ui.View(a.welcome.View),
+	})
+	a.welcomeWin.OnClosed(func() {
+		a.welcome, a.welcomeWin = nil, nil
+		if a.quitting {
+			return // not seen through: it shows again at the next launch
+		}
+		if err := a.settings.Update(func(v *settings.Settings) { v.Onboarded = true }); err != nil {
+			slog.Error("saving the settings failed", "err", err)
+		}
+		a.ShowPanel()
+	})
+	a.welcomeWin.Show()
+	a.welcomeWin.Focus()
+	mygo.App.Focus() // an app without a Dock icon comes to the front for its window
+}
+
+// guideFullDiskAccess opens System Settings for the user to give the app
+// Full Disk Access, with PermissionFlow's panel, on a goroutine: it waits
+// for the user. done, when set, is told on the main thread whether the
+// app has it then, and the index reads the protected folders at once when
+// it does. A guide closes the one before.
+func (a *App) guideFullDiskAccess(done func(granted bool)) {
+	if a.stopGuide != nil {
+		a.stopGuide()
+	}
+	ctx, stop := context.WithCancel(a.ctx)
+	a.stopGuide = stop
+	go func() {
+		granted, err := a.perms.GuideFullDiskAccess(ctx)
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("the full disk access guide failed", "err", err)
+		}
+		a.panelWin.Update(func() {
+			stop()
+			a.configureIndex() // reads the access again, and opens the folders
+			if done != nil {
+				done(granted)
+			}
+		})
+	}()
+}
+
+// allowAccess gives the app what the panel's banner says it lacks: it
+// reads the folders it held after an update, or guides the user to give it
+// Full Disk Access. The panel hides, for System Settings or the prompts of
+// macOS.
+func (a *App) allowAccess() {
+	a.HidePanel()
+	if a.panel.Banner.Peek() == panel.FoldersHeld {
+		a.allowFolders()
+		return
+	}
+	a.guideFullDiskAccess(nil)
+}
+
+// allowFolders has the index read the folders it held after an update
+// (foldersHeld), now that the user is there for what macOS may ask: the
+// version noted, they are held no more.
+func (a *App) allowFolders() {
+	if err := a.settings.Update(func(v *settings.Settings) { v.LastRunVersion = a.version }); err != nil {
+		slog.Error("saving the settings failed", "err", err)
+	}
+}
+
+// noteVersion notes the version running as the one that ran last, unless
+// the update holds the protected folders (foldersHeld): allowFolders notes
+// it once the user allows them. A user who has not finished the welcome
+// window has nothing held.
+func (a *App) noteVersion() {
+	st := a.settings.Get()
+	if st.LastRunVersion == a.version || st.Onboarded && foldersHeld(runtime.GOOS, st, a.version) {
+		return
+	}
+	if err := a.settings.Update(func(v *settings.Settings) { v.LastRunVersion = a.version }); err != nil {
+		slog.Error("saving the settings failed", "err", err)
+	}
+}
+
+// accessChanged shows whether the app reads the folders macOS protects as
+// the user chose where the app shows it: the panel's banner, the settings
+// and the welcome.
+func (a *App) accessChanged() {
+	st := a.settings.Get()
+	held := foldersHeld(runtime.GOOS, st, a.version) && !a.fullDisk
+	banner := panel.NoBanner
+	switch {
+	case runtime.GOOS == "darwin" && st.Access == settings.AccessFull && !a.fullDisk:
+		banner = panel.NoFullDisk
+	case held:
+		banner = panel.FoldersHeld
+	}
+	a.panel.Banner.Set(banner)
+	if a.prefs != nil {
+		a.prefs.FullDisk.Set(a.fullDisk)
+		a.prefs.FoldersHeld.Set(held)
+	}
+	if a.welcome != nil {
+		a.welcome.FullDisk.Set(a.fullDisk)
 	}
 }
 
@@ -299,8 +438,13 @@ func (a *App) OpenSettings() {
 			Rebuild:        a.index.Rebuild,
 			History:        a.history,
 			GOOS:           runtime.GOOS,
+
+			GuideFullDiskAccess: a.guideFullDiskAccess,
+			AllowFolders:        a.allowFolders,
 		})
 		a.prefs.DefaultRoots.Set(a.roots)
+		a.prefs.FullDisk.Set(a.fullDisk)
+		a.prefs.FoldersHeld.Set(a.panel.Banner.Peek() == panel.FoldersHeld)
 		st := a.index.Status()
 		a.prefs.Entries.Set(st.Entries)
 		a.prefsWin = mygo.NewWindow(mygo.WindowOptions{
@@ -369,9 +513,9 @@ func (a *App) ShowPanel() {
 	a.panelWin.SetPosition(d.WorkArea.X+(d.WorkArea.Width-w)/2, d.WorkArea.Y+(d.WorkArea.Height-h)/3)
 	a.panel.Reset()
 	a.listApps() // apps may have come or gone since
-	if runtime.GOOS == "windows" {
-		a.configureIndex() // a drive may have come or gone since: Windows tells no watch
-	}
+	// Drives may have come or gone since, which Windows tells no watch,
+	// and the user may have given or taken Full Disk Access.
+	a.configureIndex()
 	a.panelWin.Show()
 	a.panelWin.Focus()
 }
@@ -424,22 +568,26 @@ func (a *App) listApps() {
 	}()
 }
 
-// configureIndex finds the roots and gives them to the index, on a
-// goroutine: finding the volumes of macOS asks the file system of each. It
-// runs as the app starts and whenever drives may have come or gone; the
-// index does nothing when the roots are the same.
+// configureIndex finds the roots and whether the app has Full Disk Access,
+// and gives the index what it covers then, on a goroutine: finding the
+// volumes of macOS asks the file system of each. It runs as the app starts,
+// as the panel shows and the settings change, and whenever drives may have
+// come or gone; the index does nothing when what it covers is the same.
 func (a *App) configureIndex() {
 	if a.rootsBusy {
 		return
 	}
 	a.rootsBusy = true
-	user := a.settings.Get().Index
+	user := a.settings.Get()
 	go func() {
 		roots := index.DefaultRoots(a.home)
-		opts := indexOptions(runtime.GOOS, a.home, roots, user, a.perms.FullDiskAccess())
+		fullDisk := a.perms.FullDiskAccess()
+		opts := indexOptions(runtime.GOOS, a.home, roots, user, fullDisk, a.version)
 		a.index.Configure(opts)
 		a.panelWin.Update(func() {
 			a.rootsBusy = false
+			a.fullDisk = fullDisk
+			a.accessChanged()
 			if !slices.Equal(roots, a.roots) {
 				a.roots = roots
 				slog.Info("indexing", "roots", len(opts.Roots), "closed", len(opts.Closed))
@@ -447,7 +595,7 @@ func (a *App) configureIndex() {
 			if a.prefs != nil {
 				a.prefs.DefaultRoots.Set(roots)
 			}
-			if a.settings.Get().Index.Equal(user) {
+			if now := a.settings.Get(); now.Index.Equal(user.Index) && now.Access == user.Access && now.LastRunVersion == user.LastRunVersion {
 				return
 			}
 			a.configureIndex() // the settings changed while the roots were looked for
