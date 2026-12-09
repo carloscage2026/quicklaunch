@@ -119,7 +119,7 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 }
 
 // Sort orders results best first: by rank; then apps before folders before
-// files; then shorter titles, then shallower paths; then by title and ID,
+// files; then shallower paths, then shorter titles; then by title and ID,
 // so equal results always come in the same order.
 func Sort(results []Result) {
 	slices.SortStableFunc(results, Compare)
@@ -130,8 +130,8 @@ func Compare(a, b Result) int {
 	return cmp.Or(
 		cmp.Compare(a.Rank, b.Rank),
 		cmp.Compare(a.Kind, b.Kind),
-		cmp.Compare(len([]rune(a.Title)), len([]rune(b.Title))),
 		cmp.Compare(a.Depth, b.Depth),
+		cmp.Compare(len([]rune(a.Title)), len([]rune(b.Title))),
 		strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)),
 		strings.Compare(a.ID, b.ID),
 	)

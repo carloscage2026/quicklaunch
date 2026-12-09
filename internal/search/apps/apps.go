@@ -88,7 +88,7 @@ func (p *Provider) Search(ctx context.Context, q search.Query) ([]search.Result,
 			Detail: e.detail,
 			Path:   e.app.Path,
 			AppID:  e.app.ID,
-			Rank:   int(level),
+			Rank:   level.Rank(),
 		})
 	}
 	return results, nil

@@ -35,9 +35,9 @@ func TestProviderSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []search.Result{
-		{ID: "path:" + docs, Kind: search.KindFolder, Title: "Documents", Detail: "~", Path: docs, Rank: int(match.Prefix)},
+		{ID: "path:" + docs, Kind: search.KindFolder, Title: "Documents", Detail: "~", Path: docs, Rank: match.Prefix.Rank()},
 		{ID: "path:" + filepath.Join(docs, "report.pdf"), Kind: search.KindFile, Title: "report.pdf",
-			Detail: "~" + string(filepath.Separator) + "Documents", Path: filepath.Join(docs, "report.pdf"), Rank: int(match.Substring), Depth: 1},
+			Detail: "~" + string(filepath.Separator) + "Documents", Path: filepath.Join(docs, "report.pdf"), Rank: match.Substring.Rank(), Depth: 1},
 	}
 	if len(rs) != len(want) {
 		t.Fatalf("Search = %+v", rs)

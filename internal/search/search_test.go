@@ -75,8 +75,8 @@ func TestCompare(t *testing.T) {
 	rs := []Result{
 		{ID: "6", Kind: KindFile, Title: "b", Rank: 1},
 		{ID: "5", Kind: KindFile, Title: "a", Rank: 1},
-		{ID: "4", Kind: KindFile, Title: "aa", Rank: 0, Depth: 1},
-		{ID: "3", Kind: KindFile, Title: "ab", Rank: 0, Depth: 0},
+		{ID: "4", Kind: KindFile, Title: "a", Rank: 0, Depth: 1},
+		{ID: "3", Kind: KindFile, Title: "abc", Rank: 0, Depth: 0},
 		{ID: "2", Kind: KindFolder, Title: "abc", Rank: 0},
 		{ID: "1", Kind: KindApp, Title: "abcd", Rank: 0},
 	}

@@ -50,7 +50,7 @@ func (p *Provider) Search(ctx context.Context, q search.Query) ([]search.Result,
 			Title:  h.Name,
 			Detail: Shorten(filepath.Dir(h.Path), p.home),
 			Path:   h.Path,
-			Rank:   int(h.Level),
+			Rank:   h.Level.Rank(),
 			Depth:  h.Depth,
 		})
 	}

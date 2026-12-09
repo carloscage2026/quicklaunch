@@ -46,6 +46,26 @@ const (
 	Subsequence
 )
 
+// Rank orders levels for results, lower first. The start of a name's
+// pinyin ranks with the start of a name, and any part of its pinyin with
+// any part of a name: "bg" means 报告.txt as much as bg.png, and what
+// decides between them is where they are.
+func (l Level) Rank() int {
+	switch l {
+	case Exact:
+		return 0
+	case Prefix, PinyinPrefix:
+		return 1
+	case WordStart:
+		return 2
+	case Substring, PinyinSubstring:
+		return 3
+	case Subsequence:
+		return 4
+	}
+	return 5
+}
+
 // String names a level, for tests and logs.
 func (l Level) String() string {
 	return [...]string{"none", "exact", "prefix", "pinyin prefix", "word start", "substring", "pinyin substring", "subsequence"}[l]

@@ -214,6 +214,18 @@ func TestQueryTerms(t *testing.T) {
 	}
 }
 
+func TestLevelRank(t *testing.T) {
+	if Prefix.Rank() != PinyinPrefix.Rank() || Substring.Rank() != PinyinSubstring.Rank() {
+		t.Error("pinyin levels rank apart from the names' own")
+	}
+	order := []Level{Exact, Prefix, WordStart, Substring, Subsequence, None}
+	for i := 1; i < len(order); i++ {
+		if order[i-1].Rank() >= order[i].Rank() {
+			t.Errorf("%v ranks %d, %v %d", order[i-1], order[i-1].Rank(), order[i], order[i].Rank())
+		}
+	}
+}
+
 func TestLevelString(t *testing.T) {
 	if Exact.String() != "exact" || Subsequence.String() != "subsequence" || None.String() != "none" {
 		t.Error("Level.String")

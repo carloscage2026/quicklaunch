@@ -303,7 +303,8 @@ func TestLimitAndOrder(t *testing.T) {
 	}
 	for i := 1; i < len(all); i++ {
 		a, b := all[i-1], all[i]
-		if a.Level > b.Level || (a.Level == b.Level && len([]rune(a.Name)) > len([]rune(b.Name)) && a.Dir == b.Dir) {
+		ra, rb := a.Level.Rank(), b.Level.Rank()
+		if ra > rb || ra == rb && a.Dir == b.Dir && (a.Depth > b.Depth || a.Depth == b.Depth && len([]rune(a.Name)) > len([]rune(b.Name))) {
 			t.Fatalf("results out of order at %d: %+v before %+v", i, a, b)
 		}
 	}

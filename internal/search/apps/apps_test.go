@@ -52,7 +52,7 @@ func TestProviderSearch(t *testing.T) {
 
 	rs := search1(t, p, "SAF")
 	want := search.Result{ID: "app:com.apple.Safari", Kind: search.KindApp, Title: "Safari", Detail: "Applications",
-		Path: "/Applications/Safari.app", AppID: "com.apple.Safari", Rank: int(match.Prefix)}
+		Path: "/Applications/Safari.app", AppID: "com.apple.Safari", Rank: match.Prefix.Rank()}
 	if len(rs) == 0 || rs[0] != want {
 		t.Fatalf("Search(SAF) = %+v, want %+v first", rs, want)
 	}
@@ -71,7 +71,7 @@ func TestProviderSearch(t *testing.T) {
 		{"微信", "微信", match.Exact},
 	} {
 		rs := search1(t, p, tc.query)
-		if len(rs) == 0 || rs[0].Title != tc.first || rs[0].Rank != int(tc.level) {
+		if len(rs) == 0 || rs[0].Title != tc.first || rs[0].Rank != tc.level.Rank() {
 			t.Errorf("Search(%q) = %q (first rank %v), want %q first at %v", tc.query, titles(rs), rankOf(rs), tc.first, tc.level)
 		}
 	}
@@ -88,7 +88,7 @@ func rankOf(rs []search.Result) any {
 	if len(rs) == 0 {
 		return nil
 	}
-	return match.Level(rs[0].Rank)
+	return rs[0].Rank
 }
 
 func TestProviderSearchCanceled(t *testing.T) {

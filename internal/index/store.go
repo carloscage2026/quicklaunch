@@ -230,15 +230,17 @@ type hit struct {
 	order int64
 }
 
-// better reports whether a ranks before b: by level, then folders before
-// files, then shorter names, then shallower paths, then by place in the
-// index, so the order is always the same.
+// better reports whether a ranks before b: by the rank of its level, then
+// folders before files, then shallower paths, as what the user keeps is
+// nearer the top than what tools install, then shorter names, then by
+// place in the index, so the order is always the same.
 func better(a, b *hit) bool {
 	return cmp.Or(
-		cmp.Compare(a.level, b.level),
+		cmp.Compare(a.level.Rank(), b.level.Rank()),
 		-cmpBool(a.dir, b.dir),
-		cmp.Compare(a.short, b.short),
 		cmp.Compare(a.depth, b.depth),
+		cmp.Compare(a.short, b.short),
+		cmp.Compare(a.level, b.level),
 		cmp.Compare(a.order, b.order),
 	) < 0
 }
@@ -336,14 +338,15 @@ func searchChunk(ctx context.Context, q *match.Query, c chunk, t *top) error {
 		if level == match.None {
 			continue
 		}
-		h := hit{seg: seg, i: i, level: level, dir: seg.isDir(i), short: utf8.RuneCountInString(n.Norm), order: c.base + int64(i)}
-		// The depth costs a walk up the folders. Depth 0 is the least it
-		// can be, so a hit that can't beat the worst kept at depth 0 can't
-		// beat it at its own.
+		h := hit{seg: seg, i: i, level: level, dir: seg.isDir(i), order: c.base + int64(i)}
+		// The depth costs a walk up the folders and the length a count of
+		// runes. Zero is the least each can be, so a hit that can't beat
+		// the worst kept with zeros can't beat it with its own.
 		if t.full() && !better(&h, t.worst()) {
 			continue
 		}
 		h.depth = seg.depth(i)
+		h.short = utf8.RuneCountInString(n.Norm)
 		t.offer(h)
 	}
 	return nil
