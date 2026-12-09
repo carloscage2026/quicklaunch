@@ -37,7 +37,7 @@ Quicklaunch 是一个 Listary 式的键盘启动器：全局热键唤出浮动�
 
 ```
 quicklaunch/
-├── main.go             入口：单实例锁、激活策略，其余交给 internal/app
+├── main.go             入口：先识别 `--ntfs-helper`（提权代理，不建窗口），再是单实例锁、激活策略，其余交给 internal/app
 ├── e2e.go              带 e2e 构建标签时引入 automation 插件，供冒烟测试和 agent 驱动界面
 ├── mygo.json           应用配置：名称、标识、版本、签名、更新、国际化
 ├── resources/          随应用打包的资源，icon.png 是应用图标
@@ -50,17 +50,18 @@ quicklaunch/
 │   ├── fsutil/         原子写文件：临时文件、fsync、rename
 │   ├── history/        使用记录：按周减半的使用频率、收藏、最近使用（history.json）
 │   ├── hotkey/         全局热键：默认值、回退、更换、录制时暂停
-│   ├── index/          文件索引：根目录、排除规则、扫描、紧凑存储、并行搜索、快照、监听与增量刷新
+│   ├── index/          文件索引：根目录、排除规则、扫描、紧凑存储、并行搜索、快照、监听与增量刷新；NTFS 根用 MFT 建库（ntfs.go），用 USN Journal 增量跟随（tail.go、overlay.go），再压缩并回基础 segment（compact.go）
 │   ├── match/          匹配引擎：规范化、命中等级、拼音（全拼和首字母）、命中位置
+│   ├── ntfs/           Windows 上读 NTFS 卷：USN 记录的解析、Source 和 Provider 接口、直连读取、提权代理（管道协议、服务端、客户端）；子包 ntfstest 是内存里的假卷
 │   ├── permissions/    macOS 授权：完全磁盘访问的检查和引导、受保护的文件夹
 │   ├── search/         结果类型、合并排序；子包 apps（已安装应用）、files（文件索引）、keywords（关键字和兜底的网页搜索）
 │   ├── settings/       设置：settings.json 的读写、版本迁移、损坏时备份
 │   ├── system/         系统调用的接口 Shell、真实实现 Desktop 和测试用的 Fake，以及文件监听
 │   ├── update/         更新通道：beta 开关告诉 updater 插件是否接收 prerelease；Updater 接口和测试用的 Fake
 │   └── views/          界面：panel（搜索面板）、prefs（设置窗口和首次启动的欢迎窗口）、icons（图标缓存）、theme（共享样式）
-├── tools/              开发工具：commitlint（提交信息校验）、release（发版），共享代码在 tools/internal
+├── tools/              开发工具：commitlint（提交信息校验）、release（发版）、ntfsprobe（Windows 上只读地探测 NTFS 控制码，不输出文件名），共享代码在 tools/internal
 ├── scripts/            脚本：e2e-smoke.sh（端到端冒烟测试）、macos-selfsigned-cert.sh（生成 macOS 签名证书）
-├── docs/               文档：signing.md（签名、更新密钥和 CI 的 secrets）
+├── docs/               文档：signing.md（签名、更新密钥和 CI 的 secrets）、ntfs.md（NTFS 快速索引的设计、权限模型、排错和 Windows 真机验证清单）
 ├── CHANGELOG.md        更新日志，由 tools/release 写入，更新窗口显示其中对应版本的段落
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
 ├── .github/            工作流（ci.yml 检查每次推送和 PR，release.yml 构建和发布）和 PR 模板
@@ -123,9 +124,10 @@ go tool mygo build -platform darwin/arm64,windows/amd64   # 交叉打包
 
 - **纯逻辑**（match、calc、index、search、history、settings、commands、tools）写表驱动测试。目录树用 `t.TempDir()` 构造，时间用注入的时钟。golden 文件放在 `testdata/`，用 `go test ./<包> -update` 重写，看过差异再提交。
 - **系统调用**放在接口后面，测试换成假实现：`system.Fake`（Shell）、`update.Fake`（Updater），视图包里有假的热键和历史。不要在单元测试里调用真实的 `mygo.Shell`、全局热键或 updater 插件。
+- **NTFS**：所有读卷的逻辑跑在 `ntfs.Device` 后面，测试用 `ntfstest.Volume`，它在内存里维护 MFT 记录（含会复用的序列号）和 USN Journal，并按字节回答四个控制码，解析器和分页、取消、错误映射都被测到。`ntfstest.Clock` 是测试推进的时钟，`Config.Clock` 把它交给索引；用 `Clock.BlockUntil` 等索引设好计时器再 `Advance`，不用 `time.Sleep`。索引的 NTFS 测试都拿「新建一份列表」当对照：增量更新后的索引必须和对同一个卷重新列出的结果逐条相同。只有 `*_windows.go` 里的系统调用不在这些测试里；它们的集成测试（`volume_windows_test.go`）在进程没有管理员权限时跳过。
 - **视图**用 `ui.NewTester`，像用户一样操作：按 Label 点击（`tt.Click("Get Started")`）、输入、按键，用 `tt.Advance` 推进虚拟时钟，异步结果用 channel 控制何时返回。每个视图测试的末尾检查 `tt.Untracked()` 为空。
-- **竞态**：涉及共享状态的包用 `go test -race` 跑，至少 `./internal/index/... ./internal/match/... ./internal/search/...`。
-- **基准测试**（`BenchmarkSearch1M`、`BenchmarkScan`、`BenchmarkGrade`）用 `go test ./internal/index ./internal/match -run '^$' -bench .` 运行，只记录结果，不作为通过条件。目标是：从按下热键到面板出现小于 50 ms；索引有 100 万条时单次搜索的 p95 小于 30 ms、常驻内存小于 150 MB。
+- **竞态**：涉及共享状态的包用 `go test -race` 跑，至少 `./internal/index/... ./internal/match/... ./internal/search/... ./internal/ntfs/...`。
+- **基准测试**（`BenchmarkSearch1M`、`BenchmarkScan`、`BenchmarkGrade`，以及 NTFS 的 `BenchmarkBuildMFT1M`、`BenchmarkApply1K`、`BenchmarkSearch1MWithOverlay`、`BenchmarkCompact1M`）用 `go test ./internal/index ./internal/match -run '^$' -bench .` 运行，只记录结果，不作为通过条件。目标是：从按下热键到面板出现小于 50 ms；索引有 100 万条时单次搜索的 p95 小于 30 ms、常驻内存小于 150 MB；从 MFT 记录建库在 5 秒 CPU 内、压缩一次在 500 ms 内。
 - **端到端**：`scripts/e2e-smoke.sh` 在 macOS 上构建带 `e2e` 标签的应用和 `mygo-automation`，用一个临时的主目录启动应用（不碰用户自己的数据和文件），依次走过首次启动的欢迎窗口、按名字和拼音首字母搜文件、计算器和设置窗口，把截图存到 `build/e2e/`。改了界面的 agent 跑完它，再看截图确认布局和文字。它不在 CI 里运行。
 - **手动驱动界面**时同样隔离数据：
 
@@ -288,15 +290,17 @@ go run ./tools/commitlint -range origin/main..HEAD   # 推送前检查分支上�
 | 常驻位置 | 菜单栏的模板图标；没有 Dock 图标（`LSUIElement`、`ActivationPolicyAccessory`） | 通知区域；没有任务栏按钮 |
 | 默认热键 | `⌥⇧Space`，被占用时 `⌘⌥⇧Space`。系统不报告和其他应用的冲突 | `Alt+Space`，依次回退到 `Alt+Shift+Space`、`Ctrl+Alt+Space`。冲突时注册失败 |
 | 应用的组合键 | Command（`theme.Primary`） | Control |
-| 默认索引 | 主目录和 `/Volumes` 下的本地卷，监听 `/Volumes` 处理插拔 | `GetLogicalDrives` 里的固定磁盘，每次唤出面板重新枚举 |
+| 默认索引 | 主目录和 `/Volumes` 下的本地卷，监听 `/Volumes` 处理插拔 | `GetLogicalDrives` 里的固定磁盘，每次唤出面板重新枚举。NTFS 盘符根在有管理员权限时直接读 MFT 并用 USN Journal 跟随（见下），其余用目录遍历和 `ReadDirectoryChangesW` |
 | 默认排除 | `~/Library`、`~/.Trash`、`~/go/pkg/mod`，以点开头的和带 `UF_HIDDEN` 的项 | `%SystemRoot%`、`%ProgramData%`、`%USERPROFILE%\AppData`，各盘的 `$Recycle.Bin`、`System Volume Information` 等，带隐藏或系统属性的项。`Program Files` 不排除 |
-| 链接 | 不跟随符号链接 | 不进入 junction 和符号链接，OneDrive 的云文件占位符照常索引 |
+| 链接 | 不跟随符号链接 | 不进入 junction 和符号链接，OneDrive 的云文件占位符照常索引。从 MFT 列出时，没有子项的重解析目录跳过，有重解析属性的文件照常索引（文件符号链接会出现在结果里） |
+| NTFS 快速索引 | 无 | 设置里的开关（`Index.NTFS`）允许应用请求管理员权限：每次启动弹一次 UAC，启动自身的提权副本（`--ntfs-helper`）读卷，主进程保持未提权。已经以管理员运行的进程直接读，与开关无关。标准账户、拒绝 UAC、非 NTFS、没有 Journal、读不了卷的所有情况都退回目录遍历，行为与没有这个功能时完全相同 |
 | 授权 | 桌面、文稿、下载和外接磁盘要用户允许（完全磁盘访问或逐个文件夹）；没允许时只索引它们的名字，不读取内容，以免后台弹出询问 | 没有 |
 | 在终端中打开 | `open -a <终端应用> <目录>` | `wt.exe -d <目录>`；没有 Windows Terminal 时，在目录里启动 `cmd.exe` |
 | 签名 | 固定的自签名证书 | 不签名 |
 | 构建 | 签名和 DMG 需要 macOS runner | 在 Ubuntu 上交叉构建，NSIS 制作安装包 |
 
 - 平台相关的代码按文件名拆成 `_darwin.go`、`_windows.go` 和 `_other.go`，Linux 只要求能编译、单元测试能通过。
+- NTFS 快速索引的设计、权限模型和排错在 `docs/ntfs.md`。提权代理只回答 `Journal`、`Enumerate`、`Read` 三个只读请求，经只给当前用户的命名管道，用启动时给的 32 字节密钥做双向 HMAC 握手，并校验对端的进程 id；它随应用退出而退出。不要让它做别的事，也不要给它加请求。
 - 测试在三个系统上都跑。macOS 和 Linux 的路径用 `path` 拼接和切分（总是斜杠），本机路径用 `filepath`：在 Windows 上，`filepath` 会把 macOS 的路径拼成反斜杠。
 - 系统自带的程序按绝对路径执行（macOS 的 `/usr/bin/open`），以免 `PATH` 里排在前面的同名程序顶替它。
 

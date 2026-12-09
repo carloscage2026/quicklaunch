@@ -50,6 +50,7 @@ Windows 上 `Alt+Space` 被占用时，依次改用 `Alt+Shift+Space`、`Ctrl+Al
 
 - **macOS**：索引主目录和本地外接磁盘，插拔磁盘后自动跟进。不索引 `~/Library`、废纸篓、`~/go/pkg/mod`，以及隐藏的文件和文件夹。
 - **Windows**：索引所有固定磁盘，包括 `Program Files`。不索引 `Windows`、`ProgramData`、`AppData`、回收站和 `System Volume Information`，以及隐藏和系统文件；不进入目录联接（junction）和符号链接。
+- **Windows 上更快地索引（可选，默认关闭）**：在设置的"搜索"页打开"用管理员权限更快地索引磁盘"后，Quicklaunch 每次启动请 Windows 确认一次，同意后直接读 NTFS 磁盘的文件表，几秒内列出整个磁盘，新文件一秒内就能搜到。不同意也能用，只是逐个文件夹读取。只有读磁盘的辅助进程以管理员身份运行，它只回答读文件表和更改日志的请求，应用本身保持普通权限。这是新功能，原理、权限模型和验证清单见 [docs/ntfs.md](docs/ntfs.md)。
 - 两个平台都不索引 `.git`、`node_modules`、`__pycache__`、`.venv` 这类开发产物目录。可以在设置的"搜索"页添加或移除位置、排除文件夹、选择是否索引隐藏文件，或者重建索引。
 
 macOS 在应用读取桌面、文稿、下载文件夹和外接磁盘之前会征求你的同意。欢迎窗口和设置的"搜索"页提供三种方式：
