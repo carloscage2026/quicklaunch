@@ -68,15 +68,6 @@ type snapshot struct {
 	layers []layer
 }
 
-// segments returns the segment of each root: what a snapshot file holds.
-func (s *snapshot) segments() []*segment {
-	out := make([]*segment, len(s.layers))
-	for i, l := range s.layers {
-		out[i] = l.seg
-	}
-	return out
-}
-
 func (s *snapshot) len() int {
 	n := 0
 	for _, l := range s.layers {

@@ -493,6 +493,16 @@ func applyChanges(l layer, f *filter, changes []ntfs.Change) (ov *overlay, resca
 	return b.finish(l.ov, [][]item{items}), b.rescan
 }
 
+// replay applies batches kept from before to a layer, the segment a
+// compaction made, to make the overlay of what happened while it was made.
+func replay(l layer, f *filter, batches [][]item) (ov *overlay, rescan bool) {
+	b := newBuilder(l, f)
+	for _, items := range batches {
+		b.apply(items)
+	}
+	return b.finish(l.ov, batches), b.rescan
+}
+
 // check makes sure a layer holds what it should, for tests: the overlay's
 // numbers add up, every live entry is in a folder that is alive, and a
 // folder that is dead is dead with all it holds.

@@ -129,6 +129,11 @@ type root struct {
 	ov     *overlay
 	tail   *tailer
 	cursor int64
+	// resume says the root's segment is one a snapshot gave, of a volume,
+	// which the volume's journal can bring up to date if it still holds the
+	// position the segment is as of: the root is not listed again unless
+	// it does not.
+	resume bool
 	// lastScan is when the root was last listed, and scanNotBefore, when
 	// set, the time before which it is not listed again, as a journal that
 	// fails must not make a listing each time.
@@ -166,7 +171,10 @@ type Index struct {
 	busy, dirty, saveSoon, scanning bool
 	lastSave                        time.Time
 	// tailGen counts the changes of what the tails are doing, for Settle.
-	tailGen  uint64
+	tailGen uint64
+	// hook, when set by a test, is called at points of the work of a
+	// compaction that tests need to make something happen at.
+	hook     func(stage string)
 	closed   bool
 	loopDone chan struct{}
 	timer    *time.Timer
@@ -262,9 +270,10 @@ func (x *Index) Configure(opts Options) {
 			if seg := loaded[strings.ToLower(path)]; seg != nil && seg.root == path && seg.hash == h {
 				r.seg, r.needScan, r.deep = seg, false, true // compared with the disk once
 				if seg.ntfs != nil && x.cfg.Volumes != nil {
-					// What was listed from a volume is listed from it again: there
-					// are no folder times in it to compare with a walk.
-					r.needScan, r.deep = true, false
+					// What was listed from a volume is not compared with the
+					// disk, which has no folder times to compare with: the
+					// volume's journal says what changed since, if it still can.
+					r.resume, r.deep = true, false
 				}
 			}
 		}
@@ -274,7 +283,7 @@ func (x *Index) Configure(opts Options) {
 			r.seg, r.ov, r.needScan = nil, nil, false
 			r.stopWatching()
 			stops = append(stops, x.detachTailLocked(r))
-		} else if r.stopWatch == nil && r.tail == nil && x.cfg.Watcher != nil {
+		} else if r.stopWatch == nil && r.tail == nil && !r.resume && x.cfg.Watcher != nil {
 			x.watch(r)
 		}
 		next = append(next, r)
@@ -415,7 +424,10 @@ func (x *Index) Reconcile() {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	for _, r := range x.roots {
-		if r.seg != nil && r.tail == nil {
+		switch {
+		case r.tail != nil:
+			r.needScan = true // listed from its volume again
+		case r.seg != nil && !r.resume:
 			r.deep = true
 			r.lastDeep = time.Time{} // now, whatever DeepEvery says
 		}
@@ -438,21 +450,22 @@ func (x *Index) storeLocked() {
 
 // work is a piece of work of the loop.
 type work struct {
-	kind  int // jobScan, jobRefresh or jobSave
-	r     *root
-	seg   *segment // the segment refreshed
-	hash  [32]byte // the options of the root scanned
-	dirs  []string
-	deep  bool
-	ctx   context.Context
-	opts  Options
-	saves []*segment
+	kind int // jobScan, jobRefresh, jobSave, jobCompact or jobResume
+	r    *root
+	seg  *segment // the segment refreshed, or resumed
+	hash [32]byte // the options of the root scanned
+	dirs []string
+	deep bool
+	ctx  context.Context
+	opts Options
 }
 
 const (
 	jobScan = iota + 1
 	jobRefresh
 	jobSave
+	jobCompact
+	jobResume
 )
 
 // loop does the index's work, one job at a time, until Close.
@@ -512,6 +525,16 @@ func (x *Index) nextJob(now time.Time) (*work, time.Duration) {
 		}
 		return true
 	}
+	// A root read from a volume is listed again now and then, as the journal
+	// does not tell of everything: a link a folder is made into, the several
+	// names of a file.
+	if x.cfg.Reconcile > 0 {
+		for _, r := range x.roots {
+			if r.tail != nil && !r.needScan && !r.closed && due(r.lastScan.Add(x.cfg.Reconcile)) {
+				r.needScan = true
+			}
+		}
+	}
 	// Scans first: what the user has not got yet.
 	for _, r := range x.roots {
 		if r.needScan && !r.closed && due(r.scanNotBefore) {
@@ -524,7 +547,17 @@ func (x *Index) nextJob(now time.Time) (*work, time.Duration) {
 	}
 	x.scanning = false
 	for _, r := range x.roots {
-		if r.seg == nil || r.closed || r.tail != nil {
+		if r.resume && !r.closed && !r.needScan {
+			return &work{kind: jobResume, r: r, seg: r.seg, ctx: x.ctx, opts: x.opts}, 0
+		}
+	}
+	for _, r := range x.roots {
+		if r.tail != nil && !r.closed && !r.needScan && compactDue(layer{r.seg, r.ov}) {
+			return &work{kind: jobCompact, r: r}, 0
+		}
+	}
+	for _, r := range x.roots {
+		if r.seg == nil || r.closed || r.tail != nil || r.resume {
 			continue // a root read from a volume has its changes from the journal
 		}
 		if x.cfg.Reconcile > 0 && r.watchFailed && due(r.lastReconcile.Add(x.cfg.Reconcile)) {
@@ -561,7 +594,7 @@ func (x *Index) nextJob(now time.Time) (*work, time.Duration) {
 	}
 	if x.dirty && x.cfg.SnapshotPath != "" && (x.saveSoon || due(x.lastSave.Add(x.cfg.SaveEvery))) {
 		x.dirty, x.saveSoon, x.lastSave = false, false, now
-		return &work{kind: jobSave, saves: x.snap.Load().segments()}, 0
+		return &work{kind: jobSave}, 0
 	}
 	return nil, wait
 }
@@ -574,7 +607,11 @@ func (x *Index) run(j *work) {
 	case jobRefresh:
 		x.runRefresh(j)
 	case jobSave:
-		x.save(j.saves)
+		x.persist(false)
+	case jobCompact:
+		x.compactRoot(j.r)
+	case jobResume:
+		x.runResume(j)
 	}
 }
 
@@ -604,7 +641,7 @@ func (x *Index) runScan(j *work) {
 	}
 	r := j.r
 	old := x.detachTailLocked(r) // of the listing before, which this one replaces
-	r.seg, r.ov, r.needScan = seg, nil, false
+	r.seg, r.ov, r.needScan, r.resume = seg, nil, false, false
 	r.lastScan, r.scanNotBefore = x.now(), time.Time{}
 	var t *tailer
 	if src != nil {
@@ -682,10 +719,9 @@ func (x *Index) saveOnClose() {
 	if !x.dirty || x.cfg.SnapshotPath == "" || !x.configured {
 		return
 	}
-	segs := x.snap.Load().segments()
 	x.dirty = false
 	x.mu.Unlock()
-	x.save(segs)
+	x.persist(true)
 	x.mu.Lock()
 }
 
@@ -799,6 +835,12 @@ func (x *Index) idleLocked() bool {
 	for _, r := range x.roots {
 		if r.closed {
 			continue
+		}
+		if r.resume || r.tail != nil && compactDue(layer{r.seg, r.ov}) {
+			return false
+		}
+		if r.tail != nil && x.cfg.Reconcile > 0 && !x.now().Before(r.lastScan.Add(x.cfg.Reconcile)) {
+			return false // listed again, as is due
 		}
 		if r.tail != nil {
 			if r.tail.busy || r.needScan {

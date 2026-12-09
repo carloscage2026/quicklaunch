@@ -92,6 +92,14 @@ func (v *Volume) StructuralEnd() int64 {
 	return v.first
 }
 
+// SetSerial gives the volume another serial number, as another volume has:
+// what was kept of the one before is not of this.
+func (v *Volume) SetSerial(serial uint64) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.serial = serial
+}
+
 // DeleteJournal deletes the change journal, as fsutil usn deletejournal
 // does: reads of it fail until it is made again.
 func (v *Volume) DeleteJournal() {
