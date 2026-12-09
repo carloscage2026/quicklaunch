@@ -105,9 +105,27 @@ func newFixture(t *testing.T, goos string, opts ...func(*Deps)) *fixture {
 	}
 	f.p = New(deps)
 	f.p.DefaultRoots.Set([]string{"/Users/ada", "/Volumes/External"})
-	f.tt = ui.NewTester(f.p.View, 700, 600)
+	f.tt = ui.NewTester(f.p.View, testWidth, testHeight)
 	t.Cleanup(f.tt.Close)
 	return f
+}
+
+// The size of the tester's window.
+const testWidth, testHeight = 700, 600
+
+// reveal scrolls the page until the element labeled s shows whole, as the
+// user would: the fonts of some systems, as Windows', make a page longer
+// than the window.
+func (f *fixture) reveal(s string) {
+	f.t.Helper()
+	r, ok := f.tt.Find(s)
+	if !ok {
+		f.t.Fatalf("nothing shows %q", s)
+	}
+	if below := r.Y + r.H + 8 - testHeight; below > 0 {
+		f.tt.Scroll(ui.Point{X: testWidth - 100, Y: testHeight / 2}, 0, below) // over the page, past the sidebar
+		f.tt.Frame()
+	}
 }
 
 func TestRecordHotkey(t *testing.T) {
@@ -333,6 +351,7 @@ func TestExcludedHiddenAndRebuild(t *testing.T) {
 	if !f.tt.HasExactText("380,415 files and folders indexed") {
 		t.Errorf("texts %q, want the index's size", f.tt.Texts())
 	}
+	f.reveal("Rebuild Index")
 	if err := f.tt.Click("Rebuild Index"); err != nil {
 		t.Fatal(err)
 	}
@@ -344,6 +363,7 @@ func TestExcludedHiddenAndRebuild(t *testing.T) {
 	if !f.tt.HasText("Indexing files…") {
 		t.Errorf("texts %q while indexing", f.tt.Texts())
 	}
+	f.reveal("Rebuild Index")
 	if err := f.tt.Click("Rebuild Index"); err != nil {
 		t.Fatal(err)
 	}
