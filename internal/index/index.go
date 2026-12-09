@@ -2,21 +2,67 @@ package index
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/carloscage2026/quicklaunch/internal/fsutil"
 	"github.com/carloscage2026/quicklaunch/internal/match"
 )
 
 // progressEvery is how many entries a scan finds between progress
 // reports.
 const progressEvery = 5000
+
+// Watcher reports where files change under a folder, as mygo.WatchFiles
+// does with HintsOnly. Watch calls hint with folders relative to dir,
+// slash separated, in or under which something changed ("." for anywhere),
+// until ctx is done, when it returns nil; it returns an error when the
+// watch cannot start or ends on its own. It never looks into a folder that
+// ignore, given its relative path, reports.
+type Watcher interface {
+	Watch(ctx context.Context, dir string, recursive bool, ignore func(rel string) bool, hint func(dirs []string)) error
+}
+
+// Config sets up an index.
+type Config struct {
+	// GOOS is the system whose paths the index keeps: "darwin",
+	// "windows"…
+	GOOS string
+	// OnChange is called, on the index's goroutines, when what can be
+	// searched or the status changed: the app searches again and shows
+	// the status.
+	OnChange func()
+	// Watcher watches the roots for changes; without one, changes are
+	// found only by Reconcile.
+	Watcher Watcher
+	// SnapshotPath is where the index keeps its snapshot, so the next
+	// launch searches at once; "" keeps none.
+	SnapshotPath string
+	// Debounce is how long the index lets hints gather before it looks at
+	// them. A root also waits between two refreshes a second for each
+	// 100,000 of its entries: a refresh copies its segment.
+	Debounce time.Duration
+	// DeepEvery is how long a root waits between two looks at all its
+	// folders after its watch lost changes, as a busy disk overflows
+	// Windows' buffers.
+	DeepEvery time.Duration
+	// SaveEvery is how often the snapshot is written while the index
+	// changes. It is written as scans finish and on Close too.
+	SaveEvery time.Duration
+	// Reconcile is how often a root whose watch failed is compared with
+	// the disk, never when zero.
+	Reconcile time.Duration
+}
 
 // Status is what the index is doing, for the panel to show.
 type Status struct {
@@ -30,149 +76,541 @@ type Status struct {
 	Gen     uint64
 }
 
+// root is the index's state of a root folder. x.mu guards it.
+type root struct {
+	path string
+	seg  *segment // nil until scanned or loaded
+	// hash identifies the options of the root (rootHash); needScan says
+	// the root is to be scanned whole, and closed that it is not to be
+	// read at all.
+	hash             [32]byte
+	needScan, closed bool
+	// pending are the folders hinted at since the last refresh, and deep
+	// asks a look at all the folders.
+	pending map[string]bool
+	deep    bool
+	// firstHint and lastHint are when the pending hints came, and
+	// lastRefresh and lastDeep when the root was last refreshed: they time
+	// the debouncing.
+	firstHint, lastHint, lastRefresh, lastDeep time.Time
+	// stopWatch stops the root's watch; watchFailed says it ended on its
+	// own, and lastReconcile when the root was last compared since.
+	stopWatch     context.CancelFunc
+	watchFailed   bool
+	lastReconcile time.Time
+}
+
 // Index is the searchable list of the files and folders under the roots.
 // Its methods are safe for concurrent use: searches read the current
-// snapshot without locks while scans build the next one.
+// snapshot without locks while a goroutine of the index builds the next.
 type Index struct {
-	goos string
-	// onChange is called, from the index's goroutines, when the snapshot
-	// or the status changed: the app searches again and shows the status.
-	onChange func()
+	cfg Config
 
 	snap  atomic.Pointer[snapshot]
 	gen   atomic.Uint64 // bumped with each snapshot stored
 	found atomic.Int64
 
-	mu sync.Mutex // guards what follows
-	// opts are the options of the running scan; cancel stops it, and
-	// done is closed once it ends.
-	opts     Options
-	cancel   context.CancelFunc
-	done     chan struct{}
-	scanning bool
+	configMu sync.Mutex // serializes Configure
+
+	mu   sync.Mutex // guards what follows
+	wake *sync.Cond // the loop waits on it, and Settle
+	// opts are what the index covers, and filter decides what scans
+	// take.
+	opts       Options
+	filter     *filter
+	configured bool
+	roots      []*root
+	// ctx is canceled as the options change or the index closes: it stops
+	// the scan or refresh under way, whose root is looked at again.
+	ctx    context.Context
+	cancel context.CancelFunc
+	// busy is set while the loop works; dirty while the snapshot file is
+	// older than the segments, and saveSoon asks for it to be written
+	// once scans are done. scanning is set from a scan's start to the end
+	// of the last root's, so found counts what all of them found.
+	busy, dirty, saveSoon, scanning bool
+	lastSave                        time.Time
+	closed                          bool
+	loopDone                        chan struct{}
+	timer                           *time.Timer
 }
 
-// New returns an empty index of a system goos ("darwin", "windows"…),
-// which calls onChange as it changes. Configure gives it its roots.
-func New(goos string, onChange func()) *Index {
-	if onChange == nil {
-		onChange = func() {}
+// New returns an empty index, which Configure gives its roots.
+func New(cfg Config) *Index {
+	if cfg.OnChange == nil {
+		cfg.OnChange = func() {}
 	}
-	x := &Index{goos: goos, onChange: onChange}
+	x := &Index{cfg: cfg, loopDone: make(chan struct{})}
+	x.wake = sync.NewCond(&x.mu)
+	x.ctx, x.cancel = context.WithCancel(context.Background())
 	x.snap.Store(&snapshot{})
+	go x.loop()
 	return x
 }
 
 // fold reports whether paths compare without case on the index's system.
-func (x *Index) fold() bool { return x.goos == "darwin" || x.goos == "windows" }
+func (x *Index) fold() bool { return x.cfg.GOOS == "darwin" || x.cfg.GOOS == "windows" }
 
-// Configure sets what the index covers and scans it again on a goroutine,
-// stopping the scan under way. The entries indexed before stay searchable
-// until the scan of their root replaces them; roots no longer covered go
-// at once.
+// Configure sets what the index covers. The first time, it loads the
+// snapshot that a launch before kept, if it was made with the same
+// options, and the index searches it at once while it compares it with the
+// disk. Roots new since are scanned; those no longer covered go at once.
+// Other options than the roots scan every root again, the entries indexed
+// before staying searchable until the scans replace them.
 func (x *Index) Configure(opts Options) {
+	x.configMu.Lock()
+	defer x.configMu.Unlock()
 	opts.Roots = cleanRoots(opts.Roots, x.fold())
+
+	x.mu.Lock()
+	first := !x.configured
+	x.mu.Unlock()
+	var loaded map[string]*segment
+	if first {
+		loaded = x.load() // reading a big file: outside the lock
+	}
+
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.stopLocked()
-	x.opts = opts
-
-	// Drop the segments of roots that went.
-	old := x.snap.Load()
-	keep := &snapshot{}
-	for _, seg := range old.segments {
-		if slices.ContainsFunc(opts.Roots, func(r string) bool { return samePath(r, seg.root, x.fold()) }) {
-			keep.segments = append(keep.segments, seg)
-		}
-	}
-	x.store(keep)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	x.cancel, x.done, x.scanning = cancel, make(chan struct{}), true
-	x.found.Store(0)
-	go x.scanAll(ctx, opts, x.done)
-	go x.onChange()
-}
-
-// stopLocked stops the scan under way and waits for it to end. x.mu is
-// held.
-func (x *Index) stopLocked() {
-	if x.cancel == nil {
+	if x.closed {
 		return
 	}
-	x.cancel()
-	done := x.done
-	x.mu.Unlock()
-	<-done
-	x.mu.Lock()
-	x.cancel, x.done = nil, nil
+	x.configured = true
+	hashes := map[string][32]byte{}
+	changed := false
+	for _, path := range opts.Roots {
+		h := rootHash(opts, x.cfg.GOOS, path)
+		hashes[path] = h
+		if i := slices.IndexFunc(x.roots, func(r *root) bool { return samePath(r.path, path, x.fold()) }); i >= 0 && x.roots[i].hash != h {
+			changed = true
+		}
+	}
+	removed := slices.ContainsFunc(x.roots, func(r *root) bool {
+		return !slices.ContainsFunc(opts.Roots, func(p string) bool { return samePath(p, r.path, x.fold()) })
+	})
+	if !first && !changed && !removed && len(opts.Roots) == len(x.roots) && opts.workers() == x.opts.workers() {
+		return // the same roots, taking the same
+	}
+	f := newFilter(opts, x.cfg.GOOS)
+	x.opts, x.filter = opts, f
+	if changed || removed {
+		// What is under way was looked at with the old options, or under a
+		// root that went: it starts again.
+		x.cancel()
+		x.ctx, x.cancel = context.WithCancel(context.Background())
+	}
+
+	var next []*root
+	for _, path := range opts.Roots {
+		i := slices.IndexFunc(x.roots, func(r *root) bool { return samePath(r.path, path, x.fold()) })
+		h := hashes[path]
+		var r *root
+		if i >= 0 {
+			r = x.roots[i]
+			x.roots = slices.Delete(x.roots, i, i+1)
+			if r.hash != h {
+				r.needScan = true // what it takes changed: its segment stays searchable until the scan
+			}
+		} else {
+			r = &root{path: path, pending: map[string]bool{}, needScan: true}
+			if seg := loaded[strings.ToLower(path)]; seg != nil && seg.root == path && seg.hash == h {
+				r.seg, r.needScan, r.deep = seg, false, true // compared with the disk once
+			}
+		}
+		r.hash = h
+		r.closed = f.excludedRoot(path) || f.isClosed(path)
+		if r.closed {
+			r.seg, r.needScan = nil, false
+			r.stopWatching()
+		} else if r.stopWatch == nil && x.cfg.Watcher != nil {
+			x.watch(r)
+		}
+		next = append(next, r)
+	}
+	for _, gone := range x.roots {
+		gone.stopWatching()
+	}
+	x.roots = next
+	x.storeLocked()
+	x.dirty = x.dirty || removed
+	x.wake.Broadcast()
+	go x.cfg.OnChange()
 }
 
-// Close stops the scan under way and waits for it to end.
-func (x *Index) Close() {
+func (r *root) stopWatching() {
+	if r.stopWatch != nil {
+		r.stopWatch()
+		r.stopWatch = nil
+	}
+}
+
+// load reads the snapshot file, by root in lower case, nil when there is
+// none or it is unusable.
+func (x *Index) load() map[string]*segment {
+	if x.cfg.SnapshotPath == "" {
+		return nil
+	}
+	data, err := os.ReadFile(x.cfg.SnapshotPath)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("reading the index snapshot failed", "err", err)
+		}
+		return nil
+	}
+	segs, err := decode(data)
+	if err != nil {
+		if !errors.Is(err, errOtherVersion) {
+			slog.Warn("the index snapshot is unusable, scanning again", "err", err)
+		}
+		return nil
+	}
+	out := map[string]*segment{}
+	entries := 0
+	for _, s := range segs {
+		out[strings.ToLower(s.root)] = s
+		entries += len(s.entries)
+	}
+	slog.Info("index snapshot loaded", "roots", len(segs), "entries", entries)
+	return out
+}
+
+// watch starts the watch of r. x.mu is held.
+func (x *Index) watch(r *root) {
+	ctx, cancel := context.WithCancel(context.Background())
+	r.stopWatch = cancel
+	r.watchFailed = false
+	path, f := r.path, x.filter
+	ignore := func(rel string) bool {
+		abs := filepath.Join(path, filepath.FromSlash(rel))
+		return f.ignored(abs, filepath.Base(abs), !strings.Contains(rel, "/"))
+	}
+	go func() {
+		err := x.cfg.Watcher.Watch(ctx, path, true, ignore, func(dirs []string) { x.hint(r, dirs) })
+		if ctx.Err() != nil {
+			return // stopped
+		}
+		slog.Warn("watching a root failed, comparing it with the disk now and then", "err", err)
+		x.mu.Lock()
+		r.watchFailed = true
+		r.deep = true // what changed meanwhile
+		x.wake.Broadcast()
+		x.mu.Unlock()
+	}()
+}
+
+// hint records folders of r in or under which something changed.
+func (x *Index) hint(r *root, dirs []string) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.stopLocked()
-}
-
-// scanAll scans each root in turn, replacing its segment as it is done, so
-// the first roots are searchable before the last are scanned.
-func (x *Index) scanAll(ctx context.Context, opts Options, done chan struct{}) {
-	defer close(done)
-	f := newFilter(opts, x.goos)
-	sc := newScanner(f, x.goos, opts.workers(), &x.found)
-	sc.progress = func() { x.onChange() }
-	start := time.Now()
-	for _, root := range opts.Roots {
-		if f.excludedRoot(root) || f.isClosed(root) {
+	for _, d := range dirs {
+		d = strings.Trim(filepath.ToSlash(d), "/")
+		if d == "" || d == "." {
+			r.deep = true // the watch lost changes: look at everything
 			continue
 		}
-		tree, err := sc.scan(ctx, root, filepath.Base(root))
-		if err != nil {
-			return // stopped: Configure or Close started anew
-		}
-		x.replace(pack(root, tree))
-		x.onChange()
+		r.pending[d] = true
 	}
+	now := time.Now()
+	if r.firstHint.IsZero() {
+		r.firstHint = now
+	}
+	r.lastHint = now
+	x.wake.Broadcast()
+}
+
+// Hint tells the index that what is in the folder at path changed, as the
+// app moved a file of it to the trash: it looks at it again soon, whether
+// a watch tells it or not.
+func (x *Index) Hint(path string) {
 	x.mu.Lock()
-	if x.done == done {
-		x.scanning = false
+	var target *root
+	var rel string
+	for _, r := range x.roots {
+		if !r.closed && within(path, r.path, x.fold()) {
+			if p, err := filepath.Rel(r.path, path); err == nil && (target == nil || len(r.path) > len(target.path)) {
+				target, rel = r, p
+			}
+		}
 	}
 	x.mu.Unlock()
-	// The scan's trees are garbage once packed, and as big as the index:
-	// give their memory back to the system now, rather than as the
-	// runtime gets to it, so an idle launcher stays small.
-	debug.FreeOSMemory()
+	if target != nil {
+		x.hint(target, []string{filepath.ToSlash(rel)})
+	}
+}
+
+// Reconcile has the index compare every root with the disk, finding what
+// changed that no watch told.
+func (x *Index) Reconcile() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for _, r := range x.roots {
+		if r.seg != nil {
+			r.deep = true
+			r.lastDeep = time.Time{} // now, whatever DeepEvery says
+		}
+	}
+	x.wake.Broadcast()
+}
+
+// storeLocked makes the roots' segments the snapshot searches read. x.mu
+// is held.
+func (x *Index) storeLocked() {
+	next := &snapshot{}
+	for _, r := range x.roots {
+		if r.seg != nil {
+			next.segments = append(next.segments, r.seg)
+		}
+	}
+	x.snap.Store(next)
+	x.gen.Add(1)
+}
+
+// work is a piece of work of the loop.
+type work struct {
+	kind  int // jobScan, jobRefresh or jobSave
+	r     *root
+	seg   *segment // the segment refreshed
+	hash  [32]byte // the options of the root scanned
+	dirs  []string
+	deep  bool
+	ctx   context.Context
+	opts  Options
+	saves []*segment
+}
+
+const (
+	jobScan = iota + 1
+	jobRefresh
+	jobSave
+)
+
+// loop does the index's work, one job at a time, until Close.
+func (x *Index) loop() {
+	defer close(x.loopDone)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for {
+		j, wait := x.nextJob(time.Now())
+		if j == nil {
+			if x.closed {
+				x.saveOnClose()
+				return
+			}
+			x.busy = false
+			x.wake.Broadcast() // Settle
+			if wait > 0 {
+				x.armTimer(wait)
+			}
+			x.wake.Wait()
+			continue
+		}
+		x.busy = true
+		x.mu.Unlock()
+		x.run(j)
+		x.mu.Lock()
+	}
+}
+
+// armTimer wakes the loop after d. x.mu is held.
+func (x *Index) armTimer(d time.Duration) {
+	wake := func() {
+		x.mu.Lock()
+		x.wake.Broadcast()
+		x.mu.Unlock()
+	}
+	if x.timer == nil {
+		x.timer = time.AfterFunc(d, wake)
+		return
+	}
+	x.timer.Reset(d)
+}
+
+// nextJob returns the next job, or how long until one is due (0 for none).
+// x.mu is held.
+func (x *Index) nextJob(now time.Time) (*work, time.Duration) {
+	if x.closed {
+		return nil, 0
+	}
+	// Scans first: what the user has not got yet.
+	for _, r := range x.roots {
+		if r.needScan && !r.closed {
+			if !x.scanning {
+				x.scanning = true
+				x.found.Store(0)
+			}
+			return &work{kind: jobScan, r: r, hash: r.hash, ctx: x.ctx, opts: x.opts}, 0
+		}
+	}
+	x.scanning = false
+	var wait time.Duration
+	due := func(at time.Time) bool {
+		if d := at.Sub(now); d > 0 {
+			if wait == 0 || d < wait {
+				wait = d
+			}
+			return false
+		}
+		return true
+	}
+	for _, r := range x.roots {
+		if r.seg == nil || r.closed {
+			continue
+		}
+		if x.cfg.Reconcile > 0 && r.watchFailed && due(r.lastReconcile.Add(x.cfg.Reconcile)) {
+			r.deep, r.lastReconcile = true, now
+		}
+		deep := r.deep && due(r.lastDeep.Add(x.cfg.DeepEvery))
+		if len(r.pending) == 0 && !deep {
+			continue
+		}
+		// Hints wait for the changes to stop, but not more than ten times
+		// as long, so a folder a build writes to all along is still
+		// looked at.
+		quiet := r.lastHint.Add(x.cfg.Debounce)
+		if limit := r.firstHint.Add(10 * x.cfg.Debounce); len(r.pending) > 0 && limit.Before(quiet) {
+			quiet = limit
+		}
+		gap := max(x.cfg.Debounce, time.Duration(len(r.seg.entries)/100_000)*time.Second)
+		if !due(quiet) || !due(r.lastRefresh.Add(gap)) {
+			continue
+		}
+		j := &work{kind: jobRefresh, r: r, seg: r.seg, ctx: x.ctx, opts: x.opts, deep: deep}
+		for d := range r.pending {
+			j.dirs = append(j.dirs, d)
+		}
+		slices.Sort(j.dirs)
+		clear(r.pending)
+		r.firstHint = time.Time{}
+		if deep {
+			r.deep, r.lastDeep = false, now
+		}
+		r.lastRefresh = now
+		return j, 0
+	}
+	if x.dirty && x.cfg.SnapshotPath != "" && (x.saveSoon || due(x.lastSave.Add(x.cfg.SaveEvery))) {
+		x.dirty, x.saveSoon, x.lastSave = false, false, now
+		return &work{kind: jobSave, saves: x.snap.Load().segments}, 0
+	}
+	return nil, wait
+}
+
+// run does a job, without x.mu, and records what it found.
+func (x *Index) run(j *work) {
+	switch j.kind {
+	case jobScan:
+		x.runScan(j)
+	case jobRefresh:
+		x.runRefresh(j)
+	case jobSave:
+		x.save(j.saves)
+	}
+}
+
+func (x *Index) scanner(opts Options) *scanner {
+	sc := newScanner(newFilter(opts, x.cfg.GOOS), x.cfg.GOOS, opts.workers(), &x.found)
+	sc.progress = x.cfg.OnChange
+	return sc
+}
+
+func (x *Index) runScan(j *work) {
+	start := time.Now()
+	x.cfg.OnChange()
+	tree, err := x.scanner(j.opts).scan(j.ctx, j.r.path, filepath.Base(j.r.path))
+	var seg *segment
+	if err == nil {
+		seg = pack(j.r.path, j.hash, tree)
+	}
+	x.mu.Lock()
+	if err != nil || j.ctx != x.ctx || !slices.Contains(x.roots, j.r) || j.r.hash != j.hash {
+		x.mu.Unlock()
+		return // stopped: the root is scanned again with the new options, or gone
+	}
+	j.r.seg, j.r.needScan = seg, false
+	x.storeLocked()
+	x.dirty, x.saveSoon = true, true
+	scanning := slices.ContainsFunc(x.roots, func(r *root) bool { return r.needScan && !r.closed })
+	x.mu.Unlock()
+
+	if !scanning {
+		// The scan's trees are garbage once packed, and as big as the
+		// index: give their memory back now rather than as the runtime
+		// gets to it, so an idle launcher stays small.
+		debug.FreeOSMemory()
+	}
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
-	slog.Info("index scanned", "roots", len(opts.Roots), "entries", x.snap.Load().len(),
-		"took", time.Since(start).Round(time.Millisecond), "heapMB", mem.HeapInuse>>20)
-	x.onChange()
+	slog.Info("index root scanned", "entries", len(seg.entries), "took", time.Since(start).Round(time.Millisecond), "heapMB", mem.HeapInuse>>20)
+	x.cfg.OnChange()
 }
 
-// replace puts seg in the snapshot in place of the segment of its root, in
-// the order of the roots.
-func (x *Index) replace(seg *segment) {
+func (x *Index) runRefresh(j *work) {
+	seg, err := refresh(j.ctx, j.seg, x.scanner(j.opts), x.fold(), j.dirs, j.deep)
 	x.mu.Lock()
-	defer x.mu.Unlock()
-	old := x.snap.Load()
-	next := &snapshot{}
-	for _, r := range x.opts.Roots {
-		if samePath(r, seg.root, x.fold()) {
-			next.segments = append(next.segments, seg)
-			continue
+	if err != nil || j.ctx != x.ctx || j.r.seg != j.seg {
+		// Stopped, or the root was scanned again meanwhile: look again,
+		// unless the scan replaced what was looked at.
+		if j.r.seg == j.seg && slices.Contains(x.roots, j.r) {
+			for _, d := range j.dirs {
+				j.r.pending[d] = true
+			}
+			j.r.deep = j.r.deep || j.deep
 		}
-		if i := slices.IndexFunc(old.segments, func(s *segment) bool { return samePath(s.root, r, x.fold()) }); i >= 0 {
-			next.segments = append(next.segments, old.segments[i])
-		}
+		x.mu.Unlock()
+		return
 	}
-	x.store(next)
+	changed := seg != j.seg
+	if changed {
+		j.r.seg = seg
+		x.storeLocked()
+		x.dirty = true
+	}
+	x.mu.Unlock()
+	if changed {
+		slog.Debug("index refreshed", "folders", len(j.dirs), "deep", j.deep, "entries", len(seg.entries))
+		x.cfg.OnChange()
+	}
 }
 
-// store makes s the snapshot searches read.
-func (x *Index) store(s *snapshot) {
-	x.snap.Store(s)
-	x.gen.Add(1)
+// save writes the snapshot file.
+func (x *Index) save(segs []*segment) {
+	if x.cfg.SnapshotPath == "" {
+		return
+	}
+	if err := fsutil.WriteFile(x.cfg.SnapshotPath, encode(segs), 0o600); err != nil {
+		slog.Warn("saving the index snapshot failed", "err", err)
+	}
+}
+
+// saveOnClose writes the snapshot as the index closes, if it changed.
+// x.mu is held.
+func (x *Index) saveOnClose() {
+	if !x.dirty || x.cfg.SnapshotPath == "" || !x.configured {
+		return
+	}
+	segs := x.snap.Load().segments
+	x.dirty = false
+	x.mu.Unlock()
+	x.save(segs)
+	x.mu.Lock()
+}
+
+// Close stops the index's work and watches, writes its snapshot if it
+// changed since, and waits for all of it.
+func (x *Index) Close() {
+	x.mu.Lock()
+	if !x.closed {
+		x.closed = true
+		x.cancel()
+		for _, r := range x.roots {
+			r.stopWatching()
+		}
+		if x.timer != nil {
+			x.timer.Stop()
+		}
+		x.wake.Broadcast()
+	}
+	x.mu.Unlock()
+	<-x.loopDone
 }
 
 // Search returns the best limit files and folders matching q, best first.
@@ -184,23 +622,47 @@ func (x *Index) Search(ctx context.Context, q *match.Query, limit int) ([]Hit, e
 // Status returns what the index is doing.
 func (x *Index) Status() Status {
 	x.mu.Lock()
-	scanning := x.scanning
+	scanning := slices.ContainsFunc(x.roots, func(r *root) bool { return r.needScan && !r.closed })
 	x.mu.Unlock()
 	return Status{Scanning: scanning, Found: x.found.Load(), Entries: x.snap.Load().len(), Gen: x.gen.Load()}
 }
 
-// Wait waits for the scan under way to end, or ctx to be done.
-func (x *Index) Wait(ctx context.Context) error {
+// Settle waits until the index has nothing left to do (no scan under way,
+// no hint waiting) or ctx is done, for tests and for the app to tell the
+// user that the index is ready.
+func (x *Index) Settle(ctx context.Context) error {
+	stop := context.AfterFunc(ctx, func() {
+		x.mu.Lock()
+		x.wake.Broadcast()
+		x.mu.Unlock()
+	})
+	defer stop()
 	x.mu.Lock()
-	done := x.done
-	x.mu.Unlock()
-	if done == nil {
-		return nil
+	defer x.mu.Unlock()
+	for !x.idleLocked() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		x.wake.Wait()
 	}
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+	return nil
+}
+
+// idleLocked reports whether the loop has nothing to do. x.mu is held.
+func (x *Index) idleLocked() bool {
+	if x.closed {
+		return true
 	}
+	if x.busy {
+		return false
+	}
+	for _, r := range x.roots {
+		if r.closed {
+			continue
+		}
+		if r.needScan || len(r.pending) > 0 || r.deep && r.seg != nil && time.Since(r.lastDeep) >= x.cfg.DeepEvery {
+			return false
+		}
+	}
+	return !(x.dirty && x.cfg.SnapshotPath != "" && x.saveSoon)
 }

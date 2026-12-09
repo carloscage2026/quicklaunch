@@ -42,7 +42,9 @@ const (
 // made, so searches read it without locks while a new one is built.
 type segment struct {
 	// root is the root folder's absolute path: entries[0] is the root.
-	root    string
+	root string
+	// hash identifies the options it was scanned with (rootHash).
+	hash    [32]byte
 	text    []byte
 	entries []entry
 	// pinyin holds the reading of the entries with flagHan, by index.
@@ -136,9 +138,10 @@ type packer struct {
 	seg *segment
 }
 
-func newPacker(root string, sizeHint int) *packer {
+func newPacker(root string, hash [32]byte, sizeHint int) *packer {
 	return &packer{seg: &segment{
 		root:    root,
+		hash:    hash,
 		entries: make([]entry, 0, sizeHint),
 		text:    make([]byte, 0, sizeHint*24),
 		pinyin:  map[int32]*match.Pinyin{},
@@ -185,9 +188,10 @@ func (p *packer) addNew(name string, dir bool, mtime int64, parent int32) int32 
 	return i
 }
 
-// pack makes the segment of a root's tree.
-func pack(root string, tree *node) *segment {
-	p := newPacker(root, tree.count())
+// pack makes the segment of a root's tree, scanned with the options of
+// hash.
+func pack(root string, hash [32]byte, tree *node) *segment {
+	p := newPacker(root, hash, tree.count())
 	p.addNode(tree, -1)
 	return p.seg
 }

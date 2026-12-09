@@ -21,3 +21,12 @@ func TestIndexOptions(t *testing.T) {
 		t.Errorf("Windows keeps nothing from the app: %+v", win)
 	}
 }
+
+func TestSnapshotPath(t *testing.T) {
+	if got := snapshotPath(""); got != "" {
+		t.Errorf("snapshotPath without a cache = %q", got)
+	}
+	if got := snapshotPath("/cache"); got != "/cache/index-v1.bin" && got != `\cache\index-v1.bin` {
+		t.Errorf("snapshotPath = %q", got)
+	}
+}

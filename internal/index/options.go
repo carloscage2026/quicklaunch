@@ -110,6 +110,13 @@ func newFilter(opts Options, goos string) *filter {
 	return f
 }
 
+// ignored reports whether a watch leaves out the folder at path, named
+// name: one a scan does not look into. top says it is at the top of a
+// root.
+func (f *filter) ignored(path, name string, top bool) bool {
+	return !f.hidden && strings.HasPrefix(name, ".") || f.skipDir(path, name, top) || f.isClosed(path)
+}
+
 // isClosed reports whether the folder at path is indexed by name alone.
 func (f *filter) isClosed(path string) bool {
 	return slices.ContainsFunc(f.closed, func(c string) bool { return samePath(path, c, f.fold) })

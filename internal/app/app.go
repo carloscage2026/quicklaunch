@@ -4,11 +4,15 @@
 package app
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -54,6 +58,12 @@ type App struct {
 	// change count the panel last searched at.
 	indexPosted  atomic.Bool
 	lastIndexGen uint64
+	// roots are the roots the index was last given; rootsBusy is set while
+	// a goroutine looks for them.
+	roots     []string
+	rootsBusy bool
+	// stop ends the app's goroutines, as it quits.
+	stop context.CancelFunc
 
 	panel    *panel.Panel
 	panelWin *mygo.Window
@@ -87,8 +97,11 @@ func New() (*App, error) {
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
+		if a.stop != nil {
+			a.stop()
+		}
 		if a.index != nil {
-			a.index.Close()
+			a.index.Close() // writes the snapshot
 		}
 	})
 	return a, nil
@@ -98,7 +111,20 @@ func New() (*App, error) {
 func (a *App) Ready() {
 	a.home, _ = os.UserHomeDir() // "" only shortens fewer paths and indexes no home
 	a.apps = apps.New(runtime.GOOS, a.home)
-	a.index = index.New(runtime.GOOS, a.indexChanged)
+	cache, err := mygo.App.Path(mygo.PathCache)
+	if err != nil {
+		slog.Warn("no cache folder, the index is not kept", "err", err)
+	}
+	a.index = index.New(index.Config{
+		GOOS:         runtime.GOOS,
+		OnChange:     a.indexChanged,
+		Watcher:      system.HintWatcher{},
+		SnapshotPath: snapshotPath(cache),
+		Debounce:     2 * time.Second,
+		DeepEvery:    10 * time.Minute,
+		SaveEvery:    5 * time.Minute,
+		Reconcile:    6 * time.Hour,
+	})
 	a.engine = search.NewEngine(search.DefaultLimit, a.apps, files.New(a.index, a.home))
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)
 	a.panel = panel.New(panel.Deps{
@@ -143,7 +169,10 @@ func (a *App) Ready() {
 		slog.Error("no tray icon", "err", err)
 	}
 	a.listApps()
+	var ctx context.Context
+	ctx, a.stop = context.WithCancel(context.Background())
 	a.configureIndex()
+	go a.watchVolumes(ctx)
 	if !mygo.App.WasOpenedAtLogin() {
 		a.ShowPanel() // started by the user: show what it does
 	}
@@ -160,6 +189,9 @@ func (a *App) ShowPanel() {
 	a.panelWin.SetPosition(d.WorkArea.X+(d.WorkArea.Width-w)/2, d.WorkArea.Y+(d.WorkArea.Height-h)/3)
 	a.panel.Reset()
 	a.listApps() // apps may have come or gone since
+	if runtime.GOOS == "windows" {
+		a.configureIndex() // a drive may have come or gone since: Windows tells no watch
+	}
 	a.panelWin.Show()
 	a.panelWin.Focus()
 }
@@ -212,15 +244,51 @@ func (a *App) listApps() {
 	}()
 }
 
-// configureIndex finds the roots and starts the index's scan, on a
-// goroutine: finding the volumes of macOS asks the file system of each.
+// configureIndex finds the roots and gives them to the index, on a
+// goroutine: finding the volumes of macOS asks the file system of each. It
+// runs as the app starts and whenever drives may have come or gone; the
+// index does nothing when the roots are the same.
 func (a *App) configureIndex() {
+	if a.rootsBusy {
+		return
+	}
+	a.rootsBusy = true
 	go func() {
 		roots := index.DefaultRoots(a.home)
 		opts := indexOptions(runtime.GOOS, a.home, roots, a.perms.FullDiskAccess())
-		slog.Info("indexing", "roots", len(opts.Roots), "closed", len(opts.Closed))
 		a.index.Configure(opts)
+		a.panelWin.Update(func() {
+			a.rootsBusy = false
+			if !slices.Equal(roots, a.roots) {
+				a.roots = roots
+				slog.Info("indexing", "roots", len(opts.Roots), "closed", len(opts.Closed))
+			}
+		})
 	}()
+}
+
+// watchVolumes has the index follow the drives plugged in and out, which
+// macOS mounts in /Volumes. Elsewhere it does nothing: Windows' drives are
+// looked for again as the panel shows.
+func (a *App) watchVolumes(ctx context.Context) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	err := system.HintWatcher{}.Watch(ctx, "/Volumes", false, func(string) bool { return false }, func([]string) {
+		a.panelWin.Update(a.configureIndex)
+	})
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("watching /Volumes failed, drives plugged in show at the next launch", "err", err)
+	}
+}
+
+// snapshotPath is where the index keeps its snapshot, in the cache folder:
+// "" without one, which keeps none.
+func snapshotPath(cache string) string {
+	if cache == "" {
+		return ""
+	}
+	return filepath.Join(cache, "index-v1.bin")
 }
 
 // indexChanged runs on the index's goroutines as it changes: it has the

@@ -38,13 +38,19 @@ func makeTree(t *testing.T, dir string, paths ...string) {
 // scanned configures an index of roots and waits for its scan.
 func scanned(t *testing.T, opts Options) *Index {
 	t.Helper()
-	x := New(runtime.GOOS, nil)
+	x := New(Config{GOOS: runtime.GOOS})
 	t.Cleanup(x.Close)
 	x.Configure(opts)
-	if err := x.Wait(context.Background()); err != nil {
+	settle(t, x)
+	return x
+}
+
+// settle waits for the index to have nothing left to do.
+func settle(t *testing.T, x *Index) {
+	t.Helper()
+	if err := x.Settle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	return x
 }
 
 func find(t *testing.T, x *Index, query string, limit int) []Hit {
@@ -200,12 +206,10 @@ func TestConfigureReplacesRoots(t *testing.T) {
 	makeTree(t, a, "alpha.txt")
 	makeTree(t, b, "beta.txt")
 	var changes atomic.Int64
-	x := New(runtime.GOOS, func() { changes.Add(1) })
+	x := New(Config{GOOS: runtime.GOOS, OnChange: func() { changes.Add(1) }})
 	t.Cleanup(x.Close)
 	x.Configure(Options{Roots: []string{a, b}})
-	if err := x.Wait(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, x)
 	if len(find(t, x, "alpha", 5)) != 1 || len(find(t, x, "beta", 5)) != 1 {
 		t.Fatal("both roots are not searchable")
 	}
@@ -213,9 +217,7 @@ func TestConfigureReplacesRoots(t *testing.T) {
 	if hits := find(t, x, "alpha", 5); len(hits) != 0 {
 		t.Errorf("a root no longer covered is still searched: %+v", hits)
 	}
-	if err := x.Wait(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	settle(t, x)
 	if len(find(t, x, "beta", 5)) != 1 {
 		t.Error("the remaining root is not searchable")
 	}
