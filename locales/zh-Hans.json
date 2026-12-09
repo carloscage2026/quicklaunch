@@ -1,19 +1,17 @@
 {
   "@@locale": "zh-Hans",
-
   "panelSearchLabel": "搜索",
   "panelPlaceholder": "搜索应用、文件和文件夹",
   "panelResultsLabel": "结果",
   "panelNoResults": "没有结果",
   "panelFindingApps": "正在查找应用…",
   "panelTypeToSearch": "输入以搜索",
+  "panelIndexing": "正在建立索引… {count, plural, other {# 项}}",
   "panelHintToggle": "{keys} 显示或隐藏",
   "panelHintKeys": "↑↓ 选择   ↵ 打开   esc 关闭",
-
   "kindApp": "应用",
   "kindFolder": "文件夹",
   "kindFile": "文件",
-
   "trayOpen": "打开 Quicklaunch",
   "trayTooltip": "Quicklaunch"
 }

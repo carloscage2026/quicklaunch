@@ -134,6 +134,24 @@ func (msgs Messages) PanelTypeToSearch() string {
 	return Catalog.Format(msgs.locale, "panelTypeToSearch", nil)
 }
 
+// PanelIndexing says "Indexing files… {count, plural, one {# item} other {# items}}"
+// in the language the app shows.
+//
+// The footer of the panel while the file index is built: how many files and
+// folders it found so far.
+func PanelIndexing(count int) string {
+	return i18n.Say(func(l string) string { return In(l).PanelIndexing(count) })
+}
+
+// PanelIndexing says "Indexing files… {count, plural, one {# item} other {# items}}"
+// in the language of msgs.
+//
+// The footer of the panel while the file index is built: how many files and
+// folders it found so far.
+func (msgs Messages) PanelIndexing(count int) string {
+	return Catalog.Format(msgs.locale, "panelIndexing", map[string]any{"count": count})
+}
+
 // PanelHintToggle says "{keys} to show or hide"
 // in the language the app shows.
 //

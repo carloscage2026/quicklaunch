@@ -85,7 +85,8 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 	}
 	q := Query{Text: text, Limit: e.limit}
 	var all []Result
-	seen := map[string]bool{}
+	seenID := map[string]bool{}
+	seenPath := map[string]bool{}
 	for _, p := range e.providers {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -98,10 +99,16 @@ func (e *Engine) Search(ctx context.Context, text string) ([]Result, error) {
 			return nil, err
 		}
 		for _, r := range found {
-			if !seen[r.ID] { // an app found by the file index too, say
-				seen[r.ID] = true
-				all = append(all, r)
+			// An app the file index finds too, as a bundle under a root,
+			// shows once, as the app: the providers before win.
+			if seenID[r.ID] || r.Path != "" && seenPath[r.Path] {
+				continue
 			}
+			seenID[r.ID] = true
+			if r.Path != "" {
+				seenPath[r.Path] = true
+			}
+			all = append(all, r)
 		}
 	}
 	Sort(all)

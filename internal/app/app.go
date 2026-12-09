@@ -8,14 +8,18 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
+	"sync/atomic"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/carloscage2026/quicklaunch/internal/actions"
 	"github.com/carloscage2026/quicklaunch/internal/hotkey"
+	"github.com/carloscage2026/quicklaunch/internal/index"
+	"github.com/carloscage2026/quicklaunch/internal/permissions"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/search/apps"
+	"github.com/carloscage2026/quicklaunch/internal/search/files"
 	"github.com/carloscage2026/quicklaunch/internal/system"
 	"github.com/carloscage2026/quicklaunch/internal/views/icons"
 	"github.com/carloscage2026/quicklaunch/internal/views/panel"
@@ -37,9 +41,19 @@ type App struct {
 	actions actions.Runner
 
 	apps   *apps.Provider
+	index  *index.Index
 	engine *search.Engine
 	icons  *icons.Cache
 	hotkey *hotkey.Hotkey
+	perms  permissions.Checker
+	home   string
+
+	// indexPosted is set while a change of the index waits for the main
+	// thread, so a scan's progress posts one update at a time. The rest
+	// is read and written on the main thread: lastIndexGen is the index's
+	// change count the panel last searched at.
+	indexPosted  atomic.Bool
+	lastIndexGen uint64
 
 	panel    *panel.Panel
 	panelWin *mygo.Window
@@ -56,7 +70,7 @@ type App struct {
 // mygo.App.Run, and Ready once the app is ready.
 func New() (*App, error) {
 	shell := system.Desktop{}
-	a := &App{shell: shell, actions: actions.Runner{Shell: shell}}
+	a := &App{shell: shell, actions: actions.Runner{Shell: shell}, perms: permissions.System{}}
 	dir, err := mygo.App.Path(mygo.PathLogs)
 	if err != nil {
 		return nil, err
@@ -73,15 +87,19 @@ func New() (*App, error) {
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
+		if a.index != nil {
+			a.index.Close()
+		}
 	})
 	return a, nil
 }
 
 // Ready makes the panel, registers the hotkey and adds the tray icon.
 func (a *App) Ready() {
-	home, _ := os.UserHomeDir() // "" only shortens fewer paths
-	a.apps = apps.New(runtime.GOOS, home)
-	a.engine = search.NewEngine(search.DefaultLimit, a.apps)
+	a.home, _ = os.UserHomeDir() // "" only shortens fewer paths and indexes no home
+	a.apps = apps.New(runtime.GOOS, a.home)
+	a.index = index.New(runtime.GOOS, a.indexChanged)
+	a.engine = search.NewEngine(search.DefaultLimit, a.apps, files.New(a.index, a.home))
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)
 	a.panel = panel.New(panel.Deps{
 		Search: a.engine.Search,
@@ -125,6 +143,7 @@ func (a *App) Ready() {
 		slog.Error("no tray icon", "err", err)
 	}
 	a.listApps()
+	a.configureIndex()
 	if !mygo.App.WasOpenedAtLogin() {
 		a.ShowPanel() // started by the user: show what it does
 	}
@@ -191,6 +210,39 @@ func (a *App) listApps() {
 			}
 		})
 	}()
+}
+
+// configureIndex finds the roots and starts the index's scan, on a
+// goroutine: finding the volumes of macOS asks the file system of each.
+func (a *App) configureIndex() {
+	go func() {
+		roots := index.DefaultRoots(a.home)
+		opts := indexOptions(runtime.GOOS, a.home, roots, a.perms.FullDiskAccess())
+		slog.Info("indexing", "roots", len(opts.Roots), "closed", len(opts.Closed))
+		a.index.Configure(opts)
+	}()
+}
+
+// indexChanged runs on the index's goroutines as it changes: it has the
+// main thread show the scan's progress, and search again once what can be
+// searched changed.
+func (a *App) indexChanged() {
+	if a.panelWin == nil || !a.indexPosted.CompareAndSwap(false, true) {
+		return // the update posted before reads the status as it runs
+	}
+	a.panelWin.Update(func() {
+		a.indexPosted.Store(false)
+		st := a.index.Status()
+		if st.Scanning {
+			a.panel.Indexing.Set(int(st.Found))
+		} else {
+			a.panel.Indexing.Set(-1)
+		}
+		if st.Gen != a.lastIndexGen {
+			a.lastIndexGen = st.Gen
+			a.panel.Refresh()
+		}
+	})
 }
 
 func (a *App) setUpTray() error {

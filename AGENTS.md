@@ -45,8 +45,10 @@ quicklaunch/
 │   ├── app/            组装：生命周期、托盘、窗口、依赖注入、日志
 │   ├── actions/        对结果的操作：打开、显示、复制、终端、废纸篓
 │   ├── hotkey/         全局热键：默认值、回退、更换、录制时暂停
+│   ├── index/          文件索引：根目录、排除规则、扫描、紧凑存储、并行搜索
 │   ├── match/          匹配引擎：规范化、命中等级、拼音（全拼和首字母）、命中位置
-│   ├── search/         结果类型、合并排序；子包 apps（已安装应用）
+│   ├── permissions/    macOS 授权：完全磁盘访问检查、受保护的文件夹
+│   ├── search/         结果类型、合并排序；子包 apps（已安装应用）、files（文件索引）
 │   ├── system/         系统调用的接口 Shell、真实实现 Desktop 和测试用的 Fake
 │   └── views/          界面：panel（搜索面板）、icons（图标缓存）、theme（共享样式）
 ├── tools/              开发工具：commitlint（提交信息校验），共享代码在 tools/internal

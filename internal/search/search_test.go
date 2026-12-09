@@ -34,8 +34,10 @@ func TestEngineMergesAndRanks(t *testing.T) {
 	files := &fakeProvider{results: []Result{
 		{ID: "path:/n/notes.txt", Kind: KindFile, Title: "notes.txt", Rank: 0, Depth: 2},
 		{ID: "path:/n", Kind: KindFolder, Title: "n", Rank: 0, Depth: 1},
-		{ID: "app:notes", Kind: KindApp, Title: "Notes", Rank: 2}, // a duplicate
+		{ID: "app:notes", Kind: KindApp, Title: "Notes", Rank: 2},                                              // a duplicate
+		{ID: "path:/Applications/Nova.app", Kind: KindFile, Title: "Nova.app", Path: "/Applications/Nova.app"}, // the app again
 	}}
+	apps.results[1].Path = "/Applications/Nova.app"
 	e := NewEngine(3, apps, files)
 	rs, err := e.Search(context.Background(), "no")
 	if err != nil {

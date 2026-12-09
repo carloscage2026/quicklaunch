@@ -91,6 +91,16 @@ func (f *fixture) settle(query string) {
 	f.tt.Frame()
 }
 
+// setLocale shows tt in the language of tag. MyGo v1.0.0-beta.7 keeps the
+// last language any tester was told in a package variable, and tells a
+// window of a change only when tag differs from it: a second tester asked
+// for zh-Hans would stay in English. Going through "en" first tells it.
+func setLocale(tt *ui.Tester, tag string) {
+	tt.SetLocale("en")
+	tt.SetLocale(tag)
+	tt.Frame()
+}
+
 func (f *fixture) typeQuery(q string) {
 	f.t.Helper()
 	if err := f.tt.Focus("Search"); err != nil {
@@ -171,6 +181,32 @@ func TestPanelNoResultsAndEscape(t *testing.T) {
 	}
 }
 
+func TestPanelIndexingFooter(t *testing.T) {
+	f := newFixture(t)
+	if f.tt.HasText("Indexing files") || !f.tt.HasText("Choose") {
+		t.Errorf("texts %q before indexing", f.tt.Texts())
+	}
+	f.p.Indexing.Set(12345)
+	f.tt.Frame()
+	if !f.tt.HasExactText("Indexing files… 12,345 items") || f.tt.HasText("Choose") {
+		t.Errorf("texts %q while indexing", f.tt.Texts())
+	}
+	f.p.Indexing.Set(1)
+	f.tt.Frame()
+	if !f.tt.HasExactText("Indexing files… 1 item") {
+		t.Errorf("texts %q with one item", f.tt.Texts())
+	}
+	setLocale(f.tt, "zh-Hans")
+	if !f.tt.HasExactText("正在建立索引… 1 项") {
+		t.Errorf("texts in Chinese %q", f.tt.Texts())
+	}
+	f.p.Indexing.Set(-1)
+	f.tt.Frame()
+	if f.tt.HasText("正在建立索引") {
+		t.Errorf("texts %q after indexing", f.tt.Texts())
+	}
+}
+
 func TestPanelLoadingApps(t *testing.T) {
 	f := newFixture(t)
 	f.p.Loading.Set(true)
@@ -190,8 +226,7 @@ func TestPanelFooterAndChinese(t *testing.T) {
 	if !f.tt.HasText("to show or hide") {
 		t.Errorf("texts %q, want the hotkey hint", f.tt.Texts())
 	}
-	f.tt.SetLocale("zh-Hans")
-	f.tt.Frame()
+	setLocale(f.tt, "zh-Hans")
 	if !f.tt.HasExactText("输入以搜索") || !f.tt.HasText("显示或隐藏") {
 		t.Errorf("texts in Chinese %q", f.tt.Texts())
 	}

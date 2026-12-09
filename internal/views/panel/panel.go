@@ -42,6 +42,9 @@ type Panel struct {
 	Hotkey *ui.Signal[string]
 	// Loading is set while the installed apps are listed the first time.
 	Loading *ui.Signal[bool]
+	// Indexing is how many files and folders the index's scan found so
+	// far, -1 while it is not scanning.
+	Indexing *ui.Signal[int]
 
 	// gen changes when what the results come from does, as when the apps
 	// are listed again: the results are searched again.
@@ -57,12 +60,13 @@ type Panel struct {
 // New returns the panel's state, with an empty query.
 func New(deps Deps) *Panel {
 	return &Panel{
-		deps:    deps,
-		Query:   ui.NewSignal(""),
-		Hotkey:  ui.NewSignal(""),
-		Loading: ui.NewSignal(false),
-		gen:     ui.NewSignal(0),
-		chosen:  ui.NewSignal(""),
+		deps:     deps,
+		Query:    ui.NewSignal(""),
+		Hotkey:   ui.NewSignal(""),
+		Loading:  ui.NewSignal(false),
+		Indexing: ui.NewSignal(-1),
+		gen:      ui.NewSignal(0),
+		chosen:   ui.NewSignal(""),
 	}
 }
 
@@ -147,7 +151,11 @@ func (p *Panel) View() {
 		ui.Divider()
 		ui.Row().Style(footer).Children(func() {
 			ui.Text(func() string { return locales.PanelHintToggle(Keys(p.Hotkey.Get())) }).Style(theme.Hint, s.Grow(1))
-			ui.Text(locales.PanelHintKeys).Style(theme.Hint)
+			ui.Show(func() bool { return p.Indexing.Get() >= 0 }, func() {
+				ui.Text(func() string { return locales.PanelIndexing(p.Indexing.Get()) }).Style(theme.Hint)
+			}, func() {
+				ui.Text(locales.PanelHintKeys).Style(theme.Hint)
+			})
 		})
 	})
 }
@@ -197,7 +205,8 @@ func (p *Panel) row(r search.Result, lr ui.ListRow) {
 		ui.Column().Style(names).Children(func() {
 			ui.Text(r.Title).Style(name)
 			if r.Detail != "" {
-				ui.Text(r.Detail).Style(detail)
+				// A long folder keeps its start and its end: "~/Projects/…/src".
+				ui.Text(r.Detail).Style(detail).TruncateMiddle()
 			}
 		})
 		ui.Text(KindLabel(r.Kind)).Style(theme.Tag)

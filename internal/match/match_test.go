@@ -79,15 +79,27 @@ func TestGrade(t *testing.T) {
 // TestLevelsOrderResults checks that the levels rank names as a user
 // expects for one query.
 func TestLevelsOrderResults(t *testing.T) {
-	names := []string{"Visual Studio Code", "Codex", "Xcode", "code", "Notes (code)", "ccoodde"}
-	q := NewQuery("code")
-	slices.SortStableFunc(names, func(a, b string) int {
-		na, nb := NewName(a), NewName(b)
-		return int(q.Grade(&na)) - int(q.Grade(&nb))
-	})
-	want := []string{"code", "Codex", "Visual Studio Code", "Notes (code)", "Xcode", "ccoodde"}
-	if !slices.Equal(names, want) {
-		t.Errorf("order %q, want %q", names, want)
+	for _, tc := range []struct {
+		query string
+		names []string
+		want  []string
+	}{
+		{"code", []string{"Visual Studio Code", "Codex", "Xcode", "code", "Notes (code)", "ccoodde"},
+			[]string{"code", "Codex", "Visual Studio Code", "Notes (code)", "Xcode", "ccoodde"}},
+		// The start of a name's pinyin ranks before English names that hold
+		// the letters anywhere, and after those that start with them.
+		{"bg", []string{"svg-bg.png", "rbg.txt", "报告.txt", "bgm.mp3", "年度报告.docx", "bag"},
+			[]string{"bgm.mp3", "报告.txt", "svg-bg.png", "rbg.txt", "年度报告.docx", "bag"}},
+	} {
+		names := slices.Clone(tc.names)
+		q := NewQuery(tc.query)
+		slices.SortStableFunc(names, func(a, b string) int {
+			na, nb := NewName(a), NewName(b)
+			return int(q.Grade(&na)) - int(q.Grade(&nb))
+		})
+		if !slices.Equal(names, tc.want) {
+			t.Errorf("%q orders %q, want %q", tc.query, names, tc.want)
+		}
 	}
 }
 
@@ -99,6 +111,7 @@ func TestNormalize(t *testing.T) {
 		"微信":           "微信",
 		"Ｑｕｉｃｋ　Ｌａｕｎｃｈ": "quick launch",
 		"Ünïcödé":      "ünïcödé",
+		"  a \t b  ":   "a b",
 	} {
 		if got := Normalize(in); got != want {
 			t.Errorf("Normalize(%q) = %q, want %q", in, got, want)
@@ -127,12 +140,67 @@ func TestToPinyin(t *testing.T) {
 	if p := ToPinyin("safari"); p != nil {
 		t.Errorf("ToPinyin(safari) = %+v, want nil", p)
 	}
-	p := ToPinyin(Normalize("QQ音乐 2"))
-	if p == nil || p.Full != "qqyinle2" || !slices.Equal(p.Initials, []string{"q", "q", "y", "ly", "2"}) {
-		t.Errorf("ToPinyin(QQ音乐 2) = %+v", p)
+	letters := func(set uint32) string {
+		var b []byte
+		for c := byte('a'); c <= 'z'; c++ {
+			if matchesInitial(set, c) {
+				b = append(b, c)
+			}
+		}
+		for c := byte('0'); c <= '9'; c++ {
+			if matchesInitial(set, c) {
+				b = append(b, c)
+			}
+		}
+		return string(b)
 	}
-	if p := ToPinyin("重"); p == nil || p.Full != "zhong" || !slices.Equal(p.Initials, []string{"zct"}) {
+	p := ToPinyin(Normalize("QQ音乐 2"))
+	if p == nil || p.Full != "qqyinle2" {
+		t.Fatalf("ToPinyin(QQ音乐 2) = %+v", p)
+	}
+	var got []string
+	for _, set := range p.Initials {
+		got = append(got, letters(set))
+	}
+	if !slices.Equal(got, []string{"q", "q", "y", "ly", "2"}) {
+		t.Errorf("initials of QQ音乐 2 = %q", got)
+	}
+	if p := ToPinyin("重"); p == nil || p.Full != "zhong" || letters(p.Initials[0]) != "ctz" {
 		t.Errorf("ToPinyin(重) = %+v", p)
+	}
+	if !HasHan("报告.txt") || HasHan("report.txt") {
+		t.Error("HasHan")
+	}
+}
+
+func TestDigitInitials(t *testing.T) {
+	n := NewName("第2章")
+	for q, want := range map[string]Level{"d2z": PinyinPrefix, "d3z": None, "2z": PinyinSubstring} {
+		query := NewQuery(q)
+		if got := query.Grade(&n); got != want {
+			t.Errorf("Grade(%q, 第2章) = %v, want %v", q, got, want)
+		}
+	}
+}
+
+func TestMakeNameMatchesNewName(t *testing.T) {
+	for _, name := range []string{"TableView.swift", "Visual Studio Code", "QQ音乐", "报告 2026.txt", "Ünïcödé"} {
+		norm := Normalize(name)
+		cased := ""
+		if HasCaseWords(name) {
+			cased = name
+		}
+		made := MakeName(norm, cased, ToPinyin(norm))
+		want := NewName(name)
+		for _, query := range []string{"view", "code", "qqyy", "bg", "txt", "vsc", "nic"} {
+			q := NewQuery(query)
+			if got, w := q.Grade(&made), q.Grade(&want); got != w {
+				t.Errorf("%q / %q: MakeName grades %v, NewName %v", name, query, got, w)
+			}
+		}
+	}
+	if HasCaseWords("tableview") || HasCaseWords("TABLE") || !HasCaseWords("iPhone") || HasCaseWords("Ünï") {
+		t.Error("HasCaseWords")
 	}
 }
 
@@ -141,7 +209,7 @@ func TestQueryTerms(t *testing.T) {
 	if !slices.Equal(q.Terms(), []string{"visual", "studio"}) || q.Empty() {
 		t.Errorf("terms %q", q.Terms())
 	}
-	if !NewQuery(" \t").Empty() {
+	if blank := NewQuery(" \t"); !blank.Empty() {
 		t.Error("a blank query is not empty")
 	}
 }
