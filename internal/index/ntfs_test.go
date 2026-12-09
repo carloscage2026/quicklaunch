@@ -321,7 +321,7 @@ func TestNTFSMatchesWalk(t *testing.T) {
 			fast.Configure(opts)
 			settle(t, fast)
 
-			w, f := walked.snap.Load().segments[0], fast.snap.Load().segments[0]
+			w, f := walked.snap.Load().layers[0].seg, fast.snap.Load().layers[0].seg
 			if f.ntfs == nil {
 				t.Fatal("the root was walked, not listed from the volume")
 			}
@@ -419,7 +419,7 @@ func TestScanFromVolume(t *testing.T) {
 	if n, elevate := prov.Opened(root); n != 1 || !elevate {
 		t.Errorf("the volume was opened %d times, allowed to ask for rights: %v", n, elevate)
 	}
-	meta := x.snap.Load().segments[0].ntfs
+	meta := x.snap.Load().layers[0].seg.ntfs
 	if meta == nil || meta.journalID != journalID || meta.cursor != journalEnd || meta.serial == 0 {
 		t.Errorf("the segment's metadata = %+v, want the journal %#x as of %d", meta, journalID, journalEnd)
 	}
@@ -481,7 +481,7 @@ func TestScanFallsBackToTheWalk(t *testing.T) {
 			if got := names(t, x, "on-volume"); len(got) != 0 {
 				t.Errorf("the volume was read: %q", got)
 			}
-			if x.snap.Load().segments[0].ntfs != nil {
+			if x.snap.Load().layers[0].seg.ntfs != nil {
 				t.Error("a walked root has a volume's metadata")
 			}
 		})
@@ -492,7 +492,7 @@ func TestScanWithoutVolumes(t *testing.T) {
 	root := t.TempDir()
 	makeTree(t, root, "a.txt")
 	x := scanned(t, Options{Roots: []string{root}, NTFS: true})
-	if x.snap.Load().segments[0].ntfs != nil || len(find(t, x, "a", 5)) != 1 {
+	if x.snap.Load().layers[0].seg.ntfs != nil || len(find(t, x, "a", 5)) != 1 {
 		t.Error("without a Provider, the root is walked")
 	}
 }
@@ -556,7 +556,7 @@ func testSegments(t *testing.T) (walk, volume *segment) {
 	prov := ntfstest.NewProvider()
 	prov.Add(root, vol)
 	x := newVolumeIndex(t, root, prov, Options{})
-	volume = x.snap.Load().segments[0]
+	volume = x.snap.Load().layers[0].seg
 	walk = pack("/walked", rootHash(Options{}, runtime.GOOS, "/walked"), &node{name: "walked", dir: true, children: []*node{{name: "a.txt"}}})
 	return walk, volume
 }
@@ -782,7 +782,7 @@ func TestSyntheticTree(t *testing.T) {
 		}
 	}
 	q := match.NewQuery("report 12")
-	if hits, err := (&snapshot{segments: []*segment{seg}}).search(context.Background(), &q, 10); err != nil || len(hits) == 0 {
+	if hits, err := (&snapshot{layers: []layer{{seg: seg}}}).search(context.Background(), &q, 10); err != nil || len(hits) == 0 {
 		t.Errorf("search = %d hits, %v", len(hits), err)
 	}
 }

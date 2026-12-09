@@ -320,7 +320,7 @@ func (v *Volume) Rename(from, to string) {
 	}
 	parent := v.mustFind(strings.Join(parts[:len(parts)-1], "/"))
 	name := parts[len(parts)-1]
-	if _, taken := v.kids[parent.num][fold(name)]; taken {
+	if num, taken := v.kids[parent.num][fold(name)]; taken && num != r.num { // a name in another case is its own
 		panic(fmt.Sprintf("ntfstest: %q exists", to))
 	}
 	for p := parent; ; p = v.recs[p.parent&recordMask] {

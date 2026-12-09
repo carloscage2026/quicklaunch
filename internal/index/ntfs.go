@@ -279,25 +279,31 @@ func (fl *flat) tree(root string, hash [32]byte, f *filter) (*segment, error) {
 }
 
 // scanVolume lists the root of j from its volume's file table, when Volumes
-// opens it. It returns nil, nil when it does not, and the root is walked: a
-// volume that is not NTFS, that has no journal, that the process may not
-// read, or whose listing failed. It returns the context's error when the
-// scan was stopped.
-func (x *Index) scanVolume(j *work) (*segment, error) {
+// opens it, and returns the segment with the volume, which stays open for
+// the journal to be read from. It returns nil, nil, nil when Volumes does
+// not open it, and the root is walked: a volume that is not NTFS, that has
+// no journal, that the process may not read, or whose listing failed. It
+// returns the context's error when the scan was stopped.
+func (x *Index) scanVolume(j *work) (*segment, ntfs.Source, error) {
 	if x.cfg.Volumes == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	src, err := x.cfg.Volumes.Open(j.ctx, j.r.path, j.opts.NTFS)
 	if err != nil {
-		return nil, x.walkInstead(j, err)
+		return nil, nil, x.walkInstead(j, err)
 	}
-	defer src.Close() // nothing to do with a failure to close what was read
+	kept := false
+	defer func() {
+		if !kept {
+			src.Close() // nothing to do with a failure to close what was read
+		}
+	}()
 	// The journal's end first: what changes while the volume is listed is
 	// then in what the journal says from there, and read again, whether the
 	// listing saw it or not.
 	jr, err := src.Journal(j.ctx)
 	if err != nil {
-		return nil, x.walkInstead(j, err)
+		return nil, nil, x.walkInstead(j, err)
 	}
 	f := newFilter(j.opts, x.cfg.GOOS)
 	fl := newFlat(1 << 16)
@@ -312,14 +318,15 @@ func (x *Index) scanVolume(j *work) (*segment, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, x.walkInstead(j, err)
+		return nil, nil, x.walkInstead(j, err)
 	}
 	seg, err := fl.tree(j.r.path, j.hash, f)
 	if err != nil {
-		return nil, x.walkInstead(j, err)
+		return nil, nil, x.walkInstead(j, err)
 	}
 	seg.ntfs.journalID, seg.ntfs.serial, seg.ntfs.cursor = jr.ID, jr.Serial, jr.Next
-	return seg, nil
+	kept = true
+	return seg, src, nil
 }
 
 // walkInstead says what a volume that could not be read means: the root is

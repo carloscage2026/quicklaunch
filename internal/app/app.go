@@ -24,6 +24,7 @@ import (
 	"github.com/carloscage2026/quicklaunch/internal/history"
 	"github.com/carloscage2026/quicklaunch/internal/hotkey"
 	"github.com/carloscage2026/quicklaunch/internal/index"
+	"github.com/carloscage2026/quicklaunch/internal/ntfs"
 	"github.com/carloscage2026/quicklaunch/internal/permissions"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/search/apps"
@@ -170,6 +171,7 @@ func (a *App) Ready() {
 		DeepEvery:    10 * time.Minute,
 		SaveEvery:    5 * time.Minute,
 		Reconcile:    6 * time.Hour,
+		Volumes:      ntfs.NewProvider(),
 	})
 	// The keywords first, which take a query starting with one for
 	// themselves, and the calculator. Then the history: what the user

@@ -52,7 +52,7 @@ func BenchmarkSearch1M(b *testing.B) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 	seg := pack("/root", [32]byte{}, syntheticTree(1_000_000))
-	snap := &snapshot{segments: []*segment{seg}}
+	snap := &snapshot{layers: []layer{{seg: seg}}}
 	runtime.GC()
 	runtime.ReadMemStats(&after)
 	b.ReportMetric(float64(after.HeapAlloc-before.HeapAlloc)/float64(len(seg.entries)), "B/entry")

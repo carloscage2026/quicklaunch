@@ -77,6 +77,21 @@ func (v *Volume) Position() (first, next int64, id uint64) {
 	return v.first, v.next, v.journalID
 }
 
+// StructuralEnd returns the position after the last record that a read
+// asking for the changes of structure returns: a read that waits does not
+// return for the others, so it is as far as a reader can be said to have
+// read.
+func (v *Volume) StructuralEnd() int64 {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i := len(v.log) - 1; i >= 0; i-- {
+		if l := v.log[i]; l.reason&ntfs.Structural != 0 {
+			return l.usn + int64(len(l.b))
+		}
+	}
+	return v.first
+}
+
 // DeleteJournal deletes the change journal, as fsutil usn deletejournal
 // does: reads of it fail until it is made again.
 func (v *Volume) DeleteJournal() {

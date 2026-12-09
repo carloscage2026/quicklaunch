@@ -36,6 +36,9 @@ const (
 	flagDir  uint8 = 1 << iota
 	flagCase       // the name's case marks words: match it with Case
 	flagHan        // the name has Chinese characters, read in pinyin
+	// flagGone marks an entry of an overlay that the journal removed after
+	// it was added: it is still in the arrays, and searches pass it by.
+	flagGone
 )
 
 // segment holds the entries of one root folder. It is never changed once
@@ -53,17 +56,31 @@ type segment struct {
 	// besides: the reference number of each entry, and where in the
 	// volume's journal it is as of. Nil for one made by walking folders.
 	ntfs *ntfsMeta
+	// under is set for the entries an overlay adds to a root's segment,
+	// which are not a tree of their own: an entry's parent is another
+	// entry of the overlay, or a negative number that names one of under's
+	// (see loc).
+	under *segment
 }
 
-// snapshot is the index at one moment: a segment per root.
+// snapshot is the index at one moment: a layer per root.
 type snapshot struct {
-	segments []*segment
+	layers []layer
+}
+
+// segments returns the segment of each root: what a snapshot file holds.
+func (s *snapshot) segments() []*segment {
+	out := make([]*segment, len(s.layers))
+	for i, l := range s.layers {
+		out[i] = l.seg
+	}
+	return out
 }
 
 func (s *snapshot) len() int {
 	n := 0
-	for _, seg := range s.segments {
-		n += len(seg.entries)
+	for _, l := range s.layers {
+		n += l.len()
 	}
 	return n
 }
@@ -102,6 +119,21 @@ func (s *segment) matchName(i int32) match.Name {
 // path returns the absolute path of entry i.
 func (s *segment) path(i int32) string {
 	var parts []string
+	if s.under != nil {
+		// An entry of an overlay: up its own parents, then the segment
+		// under it from the entry its last parent names.
+		j := i
+		for {
+			parts = append(parts, s.name(j))
+			p := s.entries[j].parent
+			if p >= 0 {
+				j = p
+				continue
+			}
+			i, s = loc(p).base(), s.under
+			break
+		}
+	}
 	for j := i; j > 0; j = s.entries[j].parent {
 		parts = append(parts, s.name(j))
 	}
@@ -113,6 +145,24 @@ func (s *segment) path(i int32) string {
 // depth returns how many folders down from the root entry i is.
 func (s *segment) depth(i int32) int {
 	d := 0
+	if s.under != nil {
+		for j := i; ; {
+			p := s.entries[j].parent
+			if p >= 0 {
+				d++
+				j = p
+				continue
+			}
+			i, s = loc(p).base(), s.under
+			break
+		}
+		// The folder of the segment under it that the last parent names, if
+		// it is not the root, and the folders above it.
+		for j := i; j > 0; j = s.entries[j].parent {
+			d++
+		}
+		return d
+	}
 	for j := s.entries[i].parent; j > 0; j = s.entries[j].parent {
 		d++
 	}
@@ -275,6 +325,9 @@ type chunk struct {
 	seg    *segment
 	lo, hi int32
 	base   int64 // the order of the segment's first entry
+	// dead is the overlay's bitmap of the segment's entries that are gone,
+	// nil for a segment with no overlay and for the entries of an overlay.
+	dead []uint64
 }
 
 // search returns the best limit entries matching q, best first. It grades
@@ -286,11 +339,22 @@ func (s *snapshot) search(ctx context.Context, q *match.Query, limit int) ([]Hit
 	}
 	var chunks []chunk
 	var base int64
-	for _, seg := range s.segments {
-		for lo := 1; lo < len(seg.entries); lo += chunkSize { // the root itself is no result
-			chunks = append(chunks, chunk{seg, int32(lo), int32(min(lo+chunkSize, len(seg.entries))), base})
+	for _, l := range s.layers {
+		var dead []uint64
+		if l.ov != nil {
+			dead = l.ov.dead
 		}
-		base += int64(len(seg.entries))
+		for lo := 1; lo < len(l.seg.entries); lo += chunkSize { // the root itself is no result
+			chunks = append(chunks, chunk{l.seg, int32(lo), int32(min(lo+chunkSize, len(l.seg.entries))), base, dead})
+		}
+		base += int64(len(l.seg.entries))
+		if l.ov != nil {
+			add := l.ov.add
+			for lo := 0; lo < len(add.entries); lo += chunkSize { // an overlay has no root entry
+				chunks = append(chunks, chunk{add, int32(lo), int32(min(lo+chunkSize, len(add.entries))), base, nil})
+			}
+			base += int64(len(add.entries))
+		}
 	}
 	if len(chunks) == 0 {
 		return nil, nil
@@ -340,6 +404,9 @@ func searchChunk(ctx context.Context, q *match.Query, c chunk, t *top) error {
 	for i := c.lo; i < c.hi; i++ {
 		if (i-c.lo)%checkEvery == 0 && ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if seg.entries[i].flags&flagGone != 0 || c.dead != nil && c.dead[i>>6]>>(uint(i)&63)&1 != 0 {
+			continue // removed since the segment was made, as the journal said
 		}
 		n := seg.matchName(i)
 		level := q.Grade(&n)
