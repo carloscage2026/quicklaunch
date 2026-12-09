@@ -1,6 +1,7 @@
 // Package settings keeps what the user chose in settings.json, in the
 // app's data folder: the hotkey, the terminal, what the index covers and
-// how it reads the folders macOS protects, and the keywords.
+// how it reads the folders macOS protects, the keywords, and whether the
+// app updates to the betas.
 // The file is written atomically; one that cannot be read is set aside
 // and the defaults used, and keys it holds that this version does not
 // know, written by a newer one, are kept.
@@ -53,6 +54,9 @@ type Settings struct {
 	// LastRunVersion is the version of the app that ran last, which tells
 	// the first launch after an update.
 	LastRunVersion string `json:"lastRunVersion,omitempty"`
+	// Beta has the app update to the betas too, which GitHub marks
+	// prereleases.
+	Beta bool `json:"beta,omitempty"`
 }
 
 // Access is how the app reads the folders macOS keeps from apps until the
@@ -108,7 +112,7 @@ func (x Index) Equal(o Index) bool {
 func (s Settings) Equal(o Settings) bool {
 	return s.Hotkey == o.Hotkey && s.TerminalApp == o.TerminalApp && s.Index.Equal(o.Index) &&
 		slices.EqualFunc(s.Commands, o.Commands, commands.Command.Equal) && s.Access == o.Access &&
-		s.Onboarded == o.Onboarded && s.LastRunVersion == o.LastRunVersion
+		s.Onboarded == o.Onboarded && s.LastRunVersion == o.LastRunVersion && s.Beta == o.Beta
 }
 
 // migrations turn the file of a schema into the next one's: migrations[v]
@@ -197,7 +201,7 @@ func decode(data []byte) (Settings, map[string]json.RawMessage, error) {
 		s.Commands = []commands.Command{} // null: the user keeps none
 	}
 	// What Settings knows is written from it; the rest is kept as it is.
-	for _, k := range []string{"hotkey", "terminalApp", "index", "commands", "access", "onboarded", "lastRunVersion"} {
+	for _, k := range []string{"hotkey", "terminalApp", "index", "commands", "access", "onboarded", "lastRunVersion", "beta"} {
 		delete(keys, k)
 	}
 	return s, keys, nil

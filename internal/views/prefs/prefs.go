@@ -1,6 +1,7 @@
 // Package prefs is the settings window: the hotkey, login, language and
-// terminal on its General page, and what the file index covers on its
-// Search page. Each change is saved as it is made, and applies at once.
+// terminal on its General page, what the file index covers on its Search
+// page, the keywords, the history, and the updates and their channel. Each
+// change is saved as it is made, and applies at once.
 // The welcome window of the first launch is here too: it shares the
 // hotkey's field and, on macOS, the choice of how the app reads the
 // folders the system protects.
@@ -17,6 +18,7 @@ import (
 
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
+	"github.com/carloscage2026/quicklaunch/internal/update"
 	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 	"github.com/carloscage2026/quicklaunch/locales"
 )
@@ -73,13 +75,19 @@ type Deps struct {
 	// AllowFolders lets the app read the folders it asks macOS about
 	// again, which it holds after an update (FoldersHeld).
 	AllowFolders func()
+	// Updates checks for updates and installs them. Version is the app's,
+	// and Dev is set in a development build, which does not update.
+	Updates update.Updater
+	Version string
+	Dev     bool
 }
 
 // Prefs is the state of the settings window, in signals. Its methods run
 // on the main thread.
 type Prefs struct {
 	deps Deps
-	// Page is the page shown: "general" or "search".
+	// Page is the page shown: "general", "search", "keywords", "history"
+	// or "updates".
 	Page *ui.Signal[string]
 	// DefaultRoots are the locations the index covers by default, which
 	// the app finds on a goroutine, and Status what the index has.
@@ -104,6 +112,7 @@ type Prefs struct {
 	terminal *ui.Signal[string]
 	hidden   *ui.Signal[bool]
 	form     *form
+	up       *updates
 	ctx      *ui.Context
 }
 
@@ -127,21 +136,25 @@ func New(deps Deps) *Prefs {
 		terminal:     ui.NewSignal(cur.TerminalApp),
 		hidden:       ui.NewSignal(cur.Index.Hidden),
 		form:         newForm(),
+		up:           newUpdates(deps.Updates, cur.Beta),
 	}
 	p.hk = newHotkeyField(deps.Hotkey, p.update, deps.HotkeyChanged)
 	p.access = newAccess(deps.Settings, p.update, deps.GuideFullDiskAccess, p.FullDisk)
 	p.access.held, p.access.allowFolders = p.FoldersHeld, deps.AllowFolders
 	deps.Settings.OnChange(func(v settings.Settings) { p.settings.Set(v) })
+	deps.Updates.OnChange(p.refreshUpdates) // as long as the app: the window is hidden, not closed
 	return p
 }
 
 // Refresh reads again what may have changed outside the window: the
-// hotkey, starting at login and the access, as the window shows.
+// hotkey, starting at login, the access and the updates, as the window
+// shows.
 func (p *Prefs) Refresh() {
 	p.hk.refresh()
 	p.access.refresh()
 	p.login.Set(p.deps.OpenAtLogin())
 	p.lang.Set(p.deps.Locale())
+	p.refreshUpdates()
 }
 
 var (
@@ -166,6 +179,7 @@ func (p *Prefs) View() {
 			ui.SidebarItem("search", nil, locales.SettingsSearch())
 			ui.SidebarItem("keywords", nil, locales.SettingsKeywords())
 			ui.SidebarItem("history", nil, locales.SettingsHistory())
+			ui.SidebarItem("updates", nil, locales.SettingsUpdates())
 		}).Label(locales.SettingsSectionsLabel).Style(side)
 		ui.Divider()
 		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
@@ -177,6 +191,8 @@ func (p *Prefs) View() {
 					ui.Column().Style(pane).Children(p.keywordsPage)
 				case "history":
 					ui.Column().Style(pane).Children(p.historyPage)
+				case "updates":
+					ui.Column().Style(pane).Children(p.updatesPage)
 				default:
 					ui.Column().Style(pane).Children(p.generalPage)
 				}

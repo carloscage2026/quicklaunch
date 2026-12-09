@@ -12,6 +12,7 @@ import (
 	"github.com/carloscage2026/quicklaunch/internal/commands"
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
+	"github.com/carloscage2026/quicklaunch/internal/update"
 	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 )
 
@@ -66,9 +67,12 @@ type fixture struct {
 	history *fakeHistory
 	guide   *guide
 	allowed int // times the user let the app read the held folders
+	updates *update.Fake
 }
 
-func newFixture(t *testing.T, goos string) *fixture {
+// newFixture shows the settings window of goos, with the deps that opts
+// change.
+func newFixture(t *testing.T, goos string, opts ...func(*Deps)) *fixture {
 	t.Helper()
 	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"), time.Now)
 	if err != nil {
@@ -76,8 +80,8 @@ func newFixture(t *testing.T, goos string) *fixture {
 	}
 	f := &fixture{t: t, store: store, hotkey: &fakeHotkey{current: "Alt+Shift+Space", taken: map[string]bool{}},
 		history: &fakeHistory{count: 3, favorites: []search.Result{{ID: "app:safari", Title: "Safari", Detail: "Applications"}}},
-		guide:   &guide{}}
-	f.p = New(Deps{
+		guide:   &guide{}, updates: &update.Fake{Enable: true, Auto: true}}
+	deps := Deps{
 		Settings:       store,
 		Hotkey:         f.hotkey,
 		HotkeyChanged:  func(acc string) { f.told = append(f.told, acc) },
@@ -93,7 +97,13 @@ func newFixture(t *testing.T, goos string) *fixture {
 
 		GuideFullDiskAccess: f.guide.start,
 		AllowFolders:        func() { f.allowed++ },
-	})
+		Updates:             f.updates,
+		Version:             "0.2.0",
+	}
+	for _, opt := range opts {
+		opt(&deps)
+	}
+	f.p = New(deps)
 	f.p.DefaultRoots.Set([]string{"/Users/ada", "/Volumes/External"})
 	f.tt = ui.NewTester(f.p.View, 700, 600)
 	t.Cleanup(f.tt.Close)
@@ -490,5 +500,117 @@ func TestKeywordsPage(t *testing.T) {
 	}
 	if got := f.store.Get().Commands; len(got) != 4 {
 		t.Errorf("after restoring: %+v", got)
+	}
+}
+
+func TestUpdatesPage(t *testing.T) {
+	f := newFixture(t, "darwin")
+	f.updates.Last = time.Date(2026, 5, 1, 9, 30, 0, 0, time.UTC)
+	if err := f.tt.Click("Updates"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Quicklaunch 0.2.0") || !f.tt.HasText("Not checked") {
+		t.Fatalf("texts %q, want the version", f.tt.Texts())
+	}
+	if f.tt.HasText("don't update") || f.tt.HasText("can't update") {
+		t.Errorf("texts %q: this build updates", f.tt.Texts())
+	}
+	if err := f.tt.Click("Check for Updates…"); err != nil {
+		t.Fatal(err)
+	}
+	if f.updates.Checks != 1 {
+		t.Errorf("checked %d times, want 1", f.updates.Checks)
+	}
+	// The updater tells when a check found something.
+	f.updates.Available = "0.3.0"
+	f.updates.Changed()
+	f.tt.Frame()
+	if !f.tt.HasExactText("Version 0.3.0 is available.") {
+		t.Errorf("texts %q, want the version found", f.tt.Texts())
+	}
+	f.updates.Available = ""
+	f.updates.Changed()
+	f.tt.Frame()
+	if !f.tt.HasText("Last checked") {
+		t.Errorf("texts %q, want when the app checked", f.tt.Texts())
+	}
+
+	if !f.tt.Checked("Check for updates automatically") {
+		t.Error("the switch shows automatic checks off, which the updater has on")
+	}
+	if err := f.tt.Click("Download and install updates automatically"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.updates.Download {
+		t.Error("the switch did not turn automatic downloads on")
+	}
+	if err := f.tt.Click("Check for updates automatically"); err != nil {
+		t.Fatal(err)
+	}
+	if f.updates.Auto {
+		t.Error("the switch did not turn automatic checks off")
+	}
+	if a, ok := f.tt.AccessNamed("Download and install updates automatically"); !ok || !a.Disabled {
+		t.Errorf("downloads without checks: %+v", a)
+	}
+
+	if err := f.tt.Click("Get beta versions"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.store.Get().Beta {
+		t.Error("the switch did not save the channel")
+	}
+	if f.tt.HasText("go back to an older version") {
+		t.Errorf("texts %q: a release runs, nothing to wait for", f.tt.Texts())
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
+	}
+}
+
+func TestUpdatesOfDevelopmentBuild(t *testing.T) {
+	f := newFixture(t, "darwin", func(d *Deps) {
+		d.Updates = &update.Fake{Enable: false}
+		d.Version, d.Dev = "", true
+	})
+	if err := f.tt.Click("Updates"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.HasExactText("Quicklaunch (Development Build)") || !f.tt.HasExactText("Development builds don't update themselves.") {
+		t.Fatalf("texts %q, want why the app does not update", f.tt.Texts())
+	}
+	// The update window says it too, as the user asks.
+	if err := f.tt.Click("Check for Updates…"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.p.deps.Updates.(*update.Fake).Checks; got != 1 {
+		t.Errorf("checked %d times, want 1", got)
+	}
+}
+
+func TestUpdatesBackToReleases(t *testing.T) {
+	f := newFixture(t, "darwin", func(d *Deps) {
+		d.Version = "0.2.0-beta.1"
+		if err := d.Settings.Update(func(v *settings.Settings) { v.Beta = true }); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := f.tt.Click("Updates"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tt.Checked("Get beta versions") || f.tt.HasText("go back to an older version") {
+		t.Fatalf("on the betas: texts %q", f.tt.Texts())
+	}
+	if err := f.tt.Click("Get beta versions"); err != nil {
+		t.Fatal(err)
+	}
+	if f.store.Get().Beta {
+		t.Error("the switch did not save the channel")
+	}
+	if !f.tt.HasText("newer than 0.2.0-beta.1 is out") {
+		t.Errorf("texts %q, want why no older version comes", f.tt.Texts())
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read once, outside any binding, at %v", u)
 	}
 }

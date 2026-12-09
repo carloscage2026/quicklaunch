@@ -4,6 +4,7 @@ package locales
 
 import (
 	"embed"
+	"time"
 
 	"github.com/egoist/mygo/i18n"
 
@@ -870,6 +871,22 @@ func (msgs Messages) SettingsKeywords() string {
 	return Catalog.Format(msgs.locale, "settingsKeywords", nil)
 }
 
+// SettingsUpdates says "Updates"
+// in the language the app shows.
+//
+// The page of the app's version, its updates and their channel.
+func SettingsUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpdates() })
+}
+
+// SettingsUpdates says "Updates"
+// in the language of msgs.
+//
+// The page of the app's version, its updates and their channel.
+func (msgs Messages) SettingsUpdates() string {
+	return Catalog.Format(msgs.locale, "settingsUpdates", nil)
+}
+
 // SettingsHotkey says "Hotkey"
 // in the language the app shows.
 //
@@ -1496,6 +1513,222 @@ func SettingsDefaults() string {
 // The button putting back the keywords the app starts with.
 func (msgs Messages) SettingsDefaults() string {
 	return Catalog.Format(msgs.locale, "settingsDefaults", nil)
+}
+
+// SettingsVersion says "Quicklaunch {version}"
+// in the language the app shows.
+//
+// The heading of the Updates page: the app's name and the version running.
+// Keep the app's name.
+func SettingsVersion(version string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsVersion(version) })
+}
+
+// SettingsVersion says "Quicklaunch {version}"
+// in the language of msgs.
+//
+// The heading of the Updates page: the app's name and the version running.
+// Keep the app's name.
+func (msgs Messages) SettingsVersion(version string) string {
+	return Catalog.Format(msgs.locale, "settingsVersion", map[string]any{"version": version})
+}
+
+// SettingsDevBuild says "Quicklaunch (Development Build)"
+// in the language the app shows.
+//
+// The heading of the Updates page in a build made for development, which
+// has no version. Keep the app's name.
+func SettingsDevBuild() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsDevBuild() })
+}
+
+// SettingsDevBuild says "Quicklaunch (Development Build)"
+// in the language of msgs.
+//
+// The heading of the Updates page in a build made for development, which
+// has no version. Keep the app's name.
+func (msgs Messages) SettingsDevBuild() string {
+	return Catalog.Format(msgs.locale, "settingsDevBuild", nil)
+}
+
+// SettingsUpdateAvailable says "Version {version} is available."
+// in the language the app shows.
+//
+// Under the version, when the last check found a newer version.
+func SettingsUpdateAvailable(version string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpdateAvailable(version) })
+}
+
+// SettingsUpdateAvailable says "Version {version} is available."
+// in the language of msgs.
+//
+// Under the version, when the last check found a newer version.
+func (msgs Messages) SettingsUpdateAvailable(version string) string {
+	return Catalog.Format(msgs.locale, "settingsUpdateAvailable", map[string]any{"version": version})
+}
+
+// SettingsLastCheck says "Last checked {when, date, medium} at {when, time, short}."
+// in the language the app shows.
+//
+// Under the version: when the app last checked for updates.
+func SettingsLastCheck(when time.Time) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLastCheck(when) })
+}
+
+// SettingsLastCheck says "Last checked {when, date, medium} at {when, time, short}."
+// in the language of msgs.
+//
+// Under the version: when the app last checked for updates.
+func (msgs Messages) SettingsLastCheck(when time.Time) string {
+	return Catalog.Format(msgs.locale, "settingsLastCheck", map[string]any{"when": when})
+}
+
+// SettingsNeverChecked says "Not checked for updates yet."
+// in the language the app shows.
+//
+// Under the version, before the app has checked for updates.
+func SettingsNeverChecked() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNeverChecked() })
+}
+
+// SettingsNeverChecked says "Not checked for updates yet."
+// in the language of msgs.
+//
+// Under the version, before the app has checked for updates.
+func (msgs Messages) SettingsNeverChecked() string {
+	return Catalog.Format(msgs.locale, "settingsNeverChecked", nil)
+}
+
+// SettingsUpdatesDev says "Development builds don't update themselves."
+// in the language the app shows.
+//
+// Under the version, in a build made for development.
+func SettingsUpdatesDev() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpdatesDev() })
+}
+
+// SettingsUpdatesDev says "Development builds don't update themselves."
+// in the language of msgs.
+//
+// Under the version, in a build made for development.
+func (msgs Messages) SettingsUpdatesDev() string {
+	return Catalog.Format(msgs.locale, "settingsUpdatesDev", nil)
+}
+
+// SettingsUpdatesUnavailable says "Quicklaunch can't update itself: it can't write to the folder it's installed in."
+// in the language the app shows.
+//
+// Under the version, when the app cannot replace itself where it is
+// installed.
+func SettingsUpdatesUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsUpdatesUnavailable() })
+}
+
+// SettingsUpdatesUnavailable says "Quicklaunch can't update itself: it can't write to the folder it's installed in."
+// in the language of msgs.
+//
+// Under the version, when the app cannot replace itself where it is
+// installed.
+func (msgs Messages) SettingsUpdatesUnavailable() string {
+	return Catalog.Format(msgs.locale, "settingsUpdatesUnavailable", nil)
+}
+
+// SettingsCheckForUpdates says "Check for Updates…"
+// in the language the app shows.
+//
+// The button that checks for a newer version now, in the update window.
+func SettingsCheckForUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsCheckForUpdates() })
+}
+
+// SettingsCheckForUpdates says "Check for Updates…"
+// in the language of msgs.
+//
+// The button that checks for a newer version now, in the update window.
+func (msgs Messages) SettingsCheckForUpdates() string {
+	return Catalog.Format(msgs.locale, "settingsCheckForUpdates", nil)
+}
+
+// SettingsAutoCheck says "Check for updates automatically"
+// in the language the app shows.
+//
+// The switch that has the app check for updates once a day.
+func SettingsAutoCheck() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAutoCheck() })
+}
+
+// SettingsAutoCheck says "Check for updates automatically"
+// in the language of msgs.
+//
+// The switch that has the app check for updates once a day.
+func (msgs Messages) SettingsAutoCheck() string {
+	return Catalog.Format(msgs.locale, "settingsAutoCheck", nil)
+}
+
+// SettingsAutoDownload says "Download and install updates automatically"
+// in the language the app shows.
+//
+// The switch that has the app install the updates it finds without asking;
+// they apply at the next launch.
+func SettingsAutoDownload() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAutoDownload() })
+}
+
+// SettingsAutoDownload says "Download and install updates automatically"
+// in the language of msgs.
+//
+// The switch that has the app install the updates it finds without asking;
+// they apply at the next launch.
+func (msgs Messages) SettingsAutoDownload() string {
+	return Catalog.Format(msgs.locale, "settingsAutoDownload", nil)
+}
+
+// SettingsBeta says "Get beta versions"
+// in the language the app shows.
+//
+// The switch that has the app update to the betas too.
+func SettingsBeta() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBeta() })
+}
+
+// SettingsBeta says "Get beta versions"
+// in the language of msgs.
+//
+// The switch that has the app update to the betas too.
+func (msgs Messages) SettingsBeta() string {
+	return Catalog.Format(msgs.locale, "settingsBeta", nil)
+}
+
+// SettingsBetaHint says "Betas bring new features first, and may have more bugs."
+// in the language the app shows.
+//
+// Under the switch of the betas.
+func SettingsBetaHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBetaHint() })
+}
+
+// SettingsBetaHint says "Betas bring new features first, and may have more bugs."
+// in the language of msgs.
+//
+// Under the switch of the betas.
+func (msgs Messages) SettingsBetaHint() string {
+	return Catalog.Format(msgs.locale, "settingsBetaHint", nil)
+}
+
+// SettingsBetaOff says "Quicklaunch doesn't go back to an older version: it updates once a release newer than {version} is out."
+// in the language the app shows.
+//
+// Under the switch of the betas, turned off while a beta runs.
+func SettingsBetaOff(version string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsBetaOff(version) })
+}
+
+// SettingsBetaOff says "Quicklaunch doesn't go back to an older version: it updates once a release newer than {version} is out."
+// in the language of msgs.
+//
+// Under the switch of the betas, turned off while a beta runs.
+func (msgs Messages) SettingsBetaOff(version string) string {
+	return Catalog.Format(msgs.locale, "settingsBetaOff", map[string]any{"version": version})
 }
 
 // ErrKeywordEmpty says "Type a keyword."

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -130,6 +131,32 @@ func TestAccessAndOnboarded(t *testing.T) {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("file %s, want %s", data, want)
 		}
+	}
+}
+
+func TestBeta(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s, err := Open(path, fixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Get().Beta {
+		t.Error("a new file updates to the betas")
+	}
+	var told []bool
+	s.OnChange(func(v Settings) { told = append(told, v.Beta) })
+	if err := s.Update(func(v *Settings) { v.Beta = true }); err != nil || !slices.Equal(told, []bool{true}) {
+		t.Fatalf("turning the betas on: %v, told %v", err, told)
+	}
+	again, err := Open(path, fixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Get().Beta {
+		t.Error("the betas were not read back")
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), `"beta": true`) {
+		t.Errorf("file %s", data)
 	}
 }
 

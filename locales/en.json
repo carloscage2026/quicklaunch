@@ -272,6 +272,10 @@
   "@settingsKeywords": {
     "description": "The page of the keywords: web searches and the user's commands."
   },
+  "settingsUpdates": "Updates",
+  "@settingsUpdates": {
+    "description": "The page of the app's version, its updates and their channel."
+  },
   "settingsHotkey": "Hotkey",
   "@settingsHotkey": {
     "description": "The label of the field recording the global shortcut that shows the panel."
@@ -475,6 +479,81 @@
   "settingsDefaults": "Restore Defaults",
   "@settingsDefaults": {
     "description": "The button putting back the keywords the app starts with."
+  },
+  "settingsVersion": "Quicklaunch {version}",
+  "@settingsVersion": {
+    "description": "The heading of the Updates page: the app's name and the version running. Keep the app's name.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.2.0-beta.1"
+      }
+    }
+  },
+  "settingsDevBuild": "Quicklaunch (Development Build)",
+  "@settingsDevBuild": {
+    "description": "The heading of the Updates page in a build made for development, which has no version. Keep the app's name."
+  },
+  "settingsUpdateAvailable": "Version {version} is available.",
+  "@settingsUpdateAvailable": {
+    "description": "Under the version, when the last check found a newer version.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.3.0"
+      }
+    }
+  },
+  "settingsLastCheck": "Last checked {when, date, medium} at {when, time, short}.",
+  "@settingsLastCheck": {
+    "description": "Under the version: when the app last checked for updates.",
+    "placeholders": {
+      "when": {
+        "type": "DateTime"
+      }
+    }
+  },
+  "settingsNeverChecked": "Not checked for updates yet.",
+  "@settingsNeverChecked": {
+    "description": "Under the version, before the app has checked for updates."
+  },
+  "settingsUpdatesDev": "Development builds don't update themselves.",
+  "@settingsUpdatesDev": {
+    "description": "Under the version, in a build made for development."
+  },
+  "settingsUpdatesUnavailable": "Quicklaunch can't update itself: it can't write to the folder it's installed in.",
+  "@settingsUpdatesUnavailable": {
+    "description": "Under the version, when the app cannot replace itself where it is installed."
+  },
+  "settingsCheckForUpdates": "Check for Updates…",
+  "@settingsCheckForUpdates": {
+    "description": "The button that checks for a newer version now, in the update window."
+  },
+  "settingsAutoCheck": "Check for updates automatically",
+  "@settingsAutoCheck": {
+    "description": "The switch that has the app check for updates once a day."
+  },
+  "settingsAutoDownload": "Download and install updates automatically",
+  "@settingsAutoDownload": {
+    "description": "The switch that has the app install the updates it finds without asking; they apply at the next launch."
+  },
+  "settingsBeta": "Get beta versions",
+  "@settingsBeta": {
+    "description": "The switch that has the app update to the betas too."
+  },
+  "settingsBetaHint": "Betas bring new features first, and may have more bugs.",
+  "@settingsBetaHint": {
+    "description": "Under the switch of the betas."
+  },
+  "settingsBetaOff": "Quicklaunch doesn't go back to an older version: it updates once a release newer than {version} is out.",
+  "@settingsBetaOff": {
+    "description": "Under the switch of the betas, turned off while a beta runs.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.2.0-beta.1"
+      }
+    }
   },
   "errKeywordEmpty": "Type a keyword.",
   "@errKeywordEmpty": {

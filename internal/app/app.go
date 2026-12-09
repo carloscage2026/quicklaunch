@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/carloscage2026/quicklaunch/internal/actions"
@@ -30,6 +31,7 @@ import (
 	"github.com/carloscage2026/quicklaunch/internal/search/keywords"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
 	"github.com/carloscage2026/quicklaunch/internal/system"
+	"github.com/carloscage2026/quicklaunch/internal/update"
 	"github.com/carloscage2026/quicklaunch/internal/views/icons"
 	"github.com/carloscage2026/quicklaunch/internal/views/panel"
 	"github.com/carloscage2026/quicklaunch/internal/views/prefs"
@@ -51,6 +53,8 @@ type App struct {
 	actions  actions.Runner
 	settings *settings.Store
 	history  *history.Store
+	updates  update.Updater
+	channel  *update.Channel
 
 	apps     *apps.Provider
 	keywords *keywords.Provider
@@ -98,11 +102,15 @@ type App struct {
 	quitting bool
 }
 
-// New sets up logging and the lifecycle listeners. Call it before
-// mygo.App.Run, and Ready once the app is ready.
+// New sets up logging, the updates and the lifecycle listeners. Call it
+// before mygo.App.Run, and Ready once the app is ready.
 func New() (*App, error) {
+	// The update window, which checks in the background 10 seconds after
+	// the app is ready, then daily.
+	mygo.Use(updater.Plugin)
 	shell := system.Desktop{}
-	a := &App{shell: shell, actions: actions.Runner{Shell: shell, GOOS: runtime.GOOS}, perms: permissions.System{}}
+	a := &App{shell: shell, actions: actions.Runner{Shell: shell, GOOS: runtime.GOOS}, perms: permissions.System{},
+		updates: update.System{}}
 	dir, err := mygo.App.Path(mygo.PathLogs)
 	if err != nil {
 		return nil, err
@@ -120,6 +128,7 @@ func New() (*App, error) {
 		return nil, err
 	}
 	a.noteVersion()
+	a.channel = update.New(a.updates, a.settings.Get().Beta) // before the first check
 	a.actions.TerminalApp = a.settings.Get().TerminalApp
 	if a.history, err = history.Open(filepath.Join(data, "history.json"), time.Now); err != nil {
 		return nil, err
@@ -397,6 +406,7 @@ func (a *App) registerHotkey() {
 func (a *App) settingsChanged(s settings.Settings) {
 	a.actions.TerminalApp = s.TerminalApp
 	a.keywords.Set(s.Commands)
+	a.channel.Set(s.Beta)
 	a.configureIndex() // the index does nothing when what it covers is the same
 }
 
@@ -441,6 +451,9 @@ func (a *App) OpenSettings() {
 
 			GuideFullDiskAccess: a.guideFullDiskAccess,
 			AllowFolders:        a.allowFolders,
+			Updates:             a.updates,
+			Version:             a.version,
+			Dev:                 mygo.IsDev(),
 		})
 		a.prefs.DefaultRoots.Set(a.roots)
 		a.prefs.FullDisk.Set(a.fullDisk)
@@ -668,8 +681,8 @@ func (a *App) setUpTray() error {
 	return nil
 }
 
-// updateTrayMenu makes the tray's menu again, as the hotkey it shows
-// changes.
+// updateTrayMenu makes the tray's menu again, as the hotkey it shows or
+// the language changes.
 func (a *App) updateTrayMenu() {
 	if a.tray == nil {
 		return
@@ -677,6 +690,7 @@ func (a *App) updateTrayMenu() {
 	a.tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		{Label: locales.TrayOpen(), Accelerator: a.hotkey.Current(), Click: func(*mygo.MenuItem, *mygo.Window) { a.ShowPanel() }},
 		{Label: locales.TrayOpenSettings(), Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.OpenSettings() }},
+		updater.MenuItem(), // in the language the app shows: the menu is made again as it changes
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
 	}))
