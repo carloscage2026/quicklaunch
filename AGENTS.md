@@ -38,6 +38,7 @@ Quicklaunch 是一个 Listary 式的键盘启动器：全局热键唤出浮动�
 ```
 quicklaunch/
 ├── main.go             入口：单实例锁、激活策略，其余交给 internal/app
+├── e2e.go              带 e2e 构建标签时引入 automation 插件，供冒烟测试和 agent 驱动界面
 ├── mygo.json           应用配置：名称、标识、版本、签名、更新、国际化
 ├── resources/          随应用打包的资源，icon.png 是应用图标
 ├── locales/            界面词条：en.json（源语言）、zh-Hans.json，以及生成的 catalog_gen.go
@@ -58,7 +59,7 @@ quicklaunch/
 │   ├── update/         更新通道：beta 开关告诉 updater 插件是否接收 prerelease；Updater 接口和测试用的 Fake
 │   └── views/          界面：panel（搜索面板）、prefs（设置窗口和首次启动的欢迎窗口）、icons（图标缓存）、theme（共享样式）
 ├── tools/              开发工具：commitlint（提交信息校验）、release（发版），共享代码在 tools/internal
-├── scripts/            脚本：macos-selfsigned-cert.sh（生成 macOS 签名证书）
+├── scripts/            脚本：e2e-smoke.sh（端到端冒烟测试）、macos-selfsigned-cert.sh（生成 macOS 签名证书）
 ├── docs/               文档：signing.md（签名、更新密钥和 CI 的 secrets）
 ├── CHANGELOG.md        更新日志，由 tools/release 写入，更新窗口显示其中对应版本的段落
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
@@ -77,7 +78,8 @@ go test ./...                        # 全部测试
 go tool mygo vet .                   # go vet 加原生 UI 规则检查，覆盖整个模块
 go tool staticcheck ./...            # 静态检查
 go tool actionlint                   # 检查 .github/workflows 下的工作流
-go tool mygo build                   # 打包当前平台，输出到 build/<os>-<arch>/
+scripts/e2e-smoke.sh                 # macOS 上端到端地走一遍主要流程，截图存到 build/e2e/
+go tool mygo build                   # 打包当前平台，输出到 build/<os>-<arch>/；macOS 13 上加 -skip-dmg（它的 ditto 没有 --noclone）
 go tool mygo build -platform darwin/arm64,windows/amd64   # 交叉打包
 ```
 
@@ -116,6 +118,25 @@ go tool mygo build -platform darwin/arm64,windows/amd64   # 交叉打包
 - 视图里把词条函数本身交给属性（`.Placeholder(locales.PanelPlaceholder)`），或在绑定里调用，切换语言时界面会原地更新。不要在视图体里把词条和其他文字拼接后再显示。
 - 测试默认使用英文；需要检查中文时调用 `tt.SetLocale("zh-Hans")`。用 `go tool mygo dev -lang zh-Hans` 以中文运行开发版，`-lang en-XA` 用伪语言检查文字是否被截断。
 - 应用名 `Quicklaunch` 不翻译。
+
+## 测试规范
+
+- **纯逻辑**（match、calc、index、search、history、settings、commands、tools）写表驱动测试。目录树用 `t.TempDir()` 构造，时间用注入的时钟。golden 文件放在 `testdata/`，用 `go test ./<包> -update` 重写，看过差异再提交。
+- **系统调用**放在接口后面，测试换成假实现：`system.Fake`（Shell）、`update.Fake`（Updater），视图包里有假的热键和历史。不要在单元测试里调用真实的 `mygo.Shell`、全局热键或 updater 插件。
+- **视图**用 `ui.NewTester`，像用户一样操作：按 Label 点击（`tt.Click("Get Started")`）、输入、按键，用 `tt.Advance` 推进虚拟时钟，异步结果用 channel 控制何时返回。每个视图测试的末尾检查 `tt.Untracked()` 为空。
+- **竞态**：涉及共享状态的包用 `go test -race` 跑，至少 `./internal/index/... ./internal/match/... ./internal/search/...`。
+- **基准测试**（`BenchmarkSearch1M`、`BenchmarkScan`、`BenchmarkGrade`）用 `go test ./internal/index ./internal/match -run '^$' -bench .` 运行，只记录结果，不作为通过条件。目标是：从按下热键到面板出现小于 50 ms；索引有 100 万条时单次搜索的 p95 小于 30 ms、常驻内存小于 150 MB。
+- **端到端**：`scripts/e2e-smoke.sh` 在 macOS 上构建带 `e2e` 标签的应用和 `mygo-automation`，用一个临时的主目录启动应用（不碰用户自己的数据和文件），依次走过首次启动的欢迎窗口、按名字和拼音首字母搜文件、计算器和设置窗口，把截图存到 `build/e2e/`。改了界面的 agent 跑完它，再看截图确认布局和文字。它不在 CI 里运行。
+- **手动驱动界面**时同样隔离数据：
+
+  ```sh
+  go build -tags e2e -o /tmp/ql . && go build -o /tmp/mygo-automation github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
+  HOME="$(mktemp -d)" MYGO_LOCALE=en MYGO_AUTOMATION=/tmp/ql.sock /tmp/ql &
+  /tmp/mygo-automation open --socket /tmp/ql.sock && /tmp/mygo-automation snapshot -i
+  ```
+
+  `mygo-automation skills` 有完整的命令说明：`press`、`fill`、`key`、`wait --text`、`screenshot`。用完结束应用的进程。
+- Windows 上的行为只能在真机上验证，没验证的在 PR 里写明。
 
 ## 提交规范
 
@@ -259,3 +280,46 @@ go run ./tools/commitlint -range origin/main..HEAD   # 推送前检查分支上�
 | `MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY` | p12 的 base64、它的密码、证书名 | ad-hoc 签名，用户每次更新后要重新授权 |
 | `APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD` | 预留：有 Developer ID 后公证用 | 不公证 |
 | `WINDOWS_CERTIFICATE`、`WINDOWS_CERTIFICATE_PASSWORD` | 预留：.pfx 的 base64 和密码 | 不签名 |
+
+## 平台差异
+
+| | macOS | Windows |
+|---|---|---|
+| 常驻位置 | 菜单栏的模板图标；没有 Dock 图标（`LSUIElement`、`ActivationPolicyAccessory`） | 通知区域；没有任务栏按钮 |
+| 默认热键 | `⌥⇧Space`，被占用时 `⌘⌥⇧Space`。系统不报告和其他应用的冲突 | `Alt+Space`，依次回退到 `Alt+Shift+Space`、`Ctrl+Alt+Space`。冲突时注册失败 |
+| 应用的组合键 | Command（`theme.Primary`） | Control |
+| 默认索引 | 主目录和 `/Volumes` 下的本地卷，监听 `/Volumes` 处理插拔 | `GetLogicalDrives` 里的固定磁盘，每次唤出面板重新枚举 |
+| 默认排除 | `~/Library`、`~/.Trash`、`~/go/pkg/mod`，以点开头的和带 `UF_HIDDEN` 的项 | `%SystemRoot%`、`%ProgramData%`、`%USERPROFILE%\AppData`，各盘的 `$Recycle.Bin`、`System Volume Information` 等，带隐藏或系统属性的项。`Program Files` 不排除 |
+| 链接 | 不跟随符号链接 | 不进入 junction 和符号链接，OneDrive 的云文件占位符照常索引 |
+| 授权 | 桌面、文稿、下载和外接磁盘要用户允许（完全磁盘访问或逐个文件夹）；没允许时只索引它们的名字，不读取内容，以免后台弹出询问 | 没有 |
+| 在终端中打开 | `open -a <终端应用> <目录>` | `wt.exe -d <目录>`；没有 Windows Terminal 时，在目录里启动 `cmd.exe` |
+| 签名 | 固定的自签名证书 | 不签名 |
+| 构建 | 签名和 DMG 需要 macOS runner | 在 Ubuntu 上交叉构建，NSIS 制作安装包 |
+
+- 平台相关的代码按文件名拆成 `_darwin.go`、`_windows.go` 和 `_other.go`，Linux 只要求能编译、单元测试能通过。
+- 测试在三个系统上都跑。macOS 和 Linux 的路径用 `path` 拼接和切分（总是斜杠），本机路径用 `filepath`：在 Windows 上，`filepath` 会把 macOS 的路径拼成反斜杠。
+- 系统自带的程序按绝对路径执行（macOS 的 `/usr/bin/open`），以免 `PATH` 里排在前面的同名程序顶替它。
+
+## 完成任务前的检查清单
+
+提交前在仓库根目录逐条运行，全部通过（CI 会再检查一遍）：
+
+```sh
+gofmt -l .                                                    # 应无输出
+go vet ./... && GOOS=windows go vet ./... && GOOS=linux go vet ./...
+go tool mygo vet .
+go tool staticcheck ./...
+go tool mygo i18n check -generated .
+go mod tidy -diff
+go tool actionlint
+go test ./...
+go test -race ./internal/index/... ./internal/match/... ./internal/search/...
+scripts/e2e-smoke.sh                                          # 改了界面或启动流程时，在 macOS 上
+```
+
+然后确认：
+
+- 提交信息符合「提交规范」，`go run ./tools/commitlint -range origin/main..HEAD` 通过。
+- 新的界面文字英文和简体中文都有，`generate` 后的 `catalog_gen.go` 一起提交。
+- 行为变了的，AGENTS.md、README.md 和 `docs/` 同步改了。
+- 在 macOS 上按任务的演示步骤验证过；涉及 Windows 的，写明需要在 Windows 真机上验证。
