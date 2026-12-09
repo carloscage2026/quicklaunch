@@ -62,7 +62,7 @@ quicklaunch/
 ├── docs/               文档：signing.md（签名、更新密钥和 CI 的 secrets）
 ├── CHANGELOG.md        更新日志，由 tools/release 写入，更新窗口显示其中对应版本的段落
 ├── .githooks/          git 钩子：commit-msg 调用 commitlint
-├── .github/            CI 工作流和 PR 模板
+├── .github/            工作流（ci.yml 检查每次推送和 PR，release.yml 构建和发布）和 PR 模板
 └── .agents/skills/     MyGo 的 agent 技能，由 mygo init / install-skills 生成，不手改
 ```
 
@@ -237,3 +237,25 @@ go run ./tools/commitlint -range origin/main..HEAD   # 推送前检查分支上�
 - CHANGELOG 的段落标题是 `## [0.2.0-beta.1] - 2026-05-01`，`mygo build` 从中取出更新窗口显示的更新说明。beta 收录上一个 tag 之后的提交；正式版收录上一个正式版之后的提交，因此包含其间各个 beta 的内容。
 - 只有 `feat`、`fix`、`perf` 和破坏性变更会写进 CHANGELOG，按 Breaking Changes、Features、Bug Fixes、Performance 分组，每条带上 scope。用户会读到这些 subject，所以要写给用户看。
 - 不要手改 `mygo.json` 的版本号和 CHANGELOG 里已有的段落；写错了就发下一个版本。
+- 推送 `v*` tag 会触发 `.github/workflows/release.yml`：
+  1. **prepare**：检查 tag 和 `mygo.json` 的版本一致，`mygo.json` 有 `updates` 配置，secret `MYGO_UPDATER_PRIVATE_KEY` 存在；用 `tools/release notes` 取出更新说明，建一个草稿 release，beta 标为 prerelease。
+  2. **build**：macos-latest 上构建 `darwin/arm64,darwin/amd64`，ubuntu-latest 上装好 NSIS 后交叉构建 `windows/amd64,windows/arm64`，都用 `go tool mygo build -upload` 把安装包、更新包和增量更新传到草稿里。macOS 构建完用 `codesign --verify --strict` 检查签名。
+  3. **publish**：beta 直接发布为 prerelease，只有打开 beta 开关的用户收到；正式版要等 `stable-release` 环境的审批人批准，才发布为 latest，所有用户都会收到。
+- 手动运行 release 工作流（workflow_dispatch）是演练：用 `mygo.json` 里的版本构建两个平台，把安装包存为这次运行的 artifacts，不建 release，也不生成更新包。
+- 只有 `release.yml` 的 job 有 `contents: write` 权限；secrets 只传给用到它们的步骤。
+
+## 签名与密钥
+
+做法、验证记录和换证书的后果见 `docs/signing.md`。
+
+- **更新密钥**：`go tool mygo keygen` 生成。私钥只放在维护者的密码管理器和 secret `MYGO_UPDATER_PRIVATE_KEY` 里；公钥写在 `mygo.json` 的 `updates.publicKey`。私钥丢失，已安装的应用就再也收不到更新。
+- **macOS**：用 `scripts/macos-selfsigned-cert.sh` 生成的固定自签名证书 "Quicklaunch Self-Signed" 签名。macOS 按证书认应用，授权在更新后保留。不要更换证书，换了之后所有用户的授权都会丢失一次。没有证书的 secrets 时，CI 退回 ad-hoc 签名。
+- **Windows**：暂不签名，SmartScreen 会提示。
+- **agent 不经手密钥**：不生成、不读取、不打印私钥、证书和密码，也不设置 secrets；需要时请维护者操作。
+
+| Secret | 内容 | 没有时 |
+|---|---|---|
+| `MYGO_UPDATER_PRIVATE_KEY` | 更新密钥的私钥 | 发布失败 |
+| `MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY` | p12 的 base64、它的密码、证书名 | ad-hoc 签名，用户每次更新后要重新授权 |
+| `APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD` | 预留：有 Developer ID 后公证用 | 不公证 |
+| `WINDOWS_CERTIFICATE`、`WINDOWS_CERTIFICATE_PASSWORD` | 预留：.pfx 的 base64 和密码 | 不签名 |

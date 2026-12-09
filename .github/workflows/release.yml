@@ -1,0 +1,269 @@
+name: Release
+
+# A tag v<version>, which go run ./tools/release makes, builds the apps of
+# that version, uploads them with their updates to a draft release, and
+# publishes it: a beta (X.Y.Z-beta.N) at once, as a prerelease that only
+# the apps on the beta channel take, a release once a maintainer approves
+# it in the stable-release environment. Run by hand, the workflow is a
+# rehearsal: it builds the version of mygo.json and keeps the apps as
+# artifacts of the run, with no release.
+#
+# Signing follows the secrets there are (docs/signing.md): with
+# MACOS_CERTIFICATE the macOS apps are signed with it, else ad hoc; with
+# APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD they are notarized too;
+# with WINDOWS_CERTIFICATE the Windows apps are signed.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the draft release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check the version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(jq -r .version mygo.json)"
+          publish=false
+          if [ "$EVENT" = push ]; then
+            if [ "$TAG" != "v$version" ]; then
+              echo "::error::The tag $TAG is not the version of mygo.json, v$version."
+              exit 1
+            fi
+            publish=true
+          fi
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          {
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH: ${{ steps.version.outputs.publish }}
+        run: |
+          # A rehearsal of a version not cut yet has no section.
+          if ! go run ./tools/release notes "$VERSION" > "$RUNNER_TEMP/notes.md"; then
+            if [ "$PUBLISH" = true ]; then exit 1; fi
+            echo "::warning::CHANGELOG.md has no section of $VERSION yet."
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Check the update key
+        if: steps.version.outputs.publish == 'true'
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          # A release without update manifests is one the installed apps
+          # cannot update to.
+          if ! jq -e '.updates.publicKey and .updates.github' mygo.json > /dev/null; then
+            echo "::error::mygo.json has no updates.publicKey and updates.github."
+            exit 1
+          fi
+          if [ -z "$MYGO_UPDATER_PRIVATE_KEY" ]; then
+            echo "::error::The secret MYGO_UPDATER_PRIVATE_KEY, which signs the updates, is not set."
+            exit 1
+          fi
+      - name: Create the draft release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The release $TAG exists already: the builds upload to it again."
+            exit 0
+          fi
+          prerelease=()
+          if [ "$PRERELEASE" = true ]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Quicklaunch ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # the uploads to the draft release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, platform: "darwin/arm64,darwin/amd64" }
+          - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: What signs the apps
+        id: signing
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: |
+          has() { if [ -n "$1" ]; then echo true; else echo false; fi; }
+          {
+            echo "macos=$(has "$MACOS_CERTIFICATE")"
+            echo "notarize=$(has "$APPLE_ID")"
+            echo "windows=$(has "$WINDOWS_CERTIFICATE")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Import the signing certificate
+        if: matrix.name == 'macOS' && steps.signing.outputs.macos == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          # A keychain of the job's, which codesign finds in the search
+          # list, unlocked and letting codesign use the key without asking.
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain
+          {
+            echo "SIGNING_KEYCHAIN=$keychain"
+            echo "SIGNING_IDENTITY=${MACOS_SIGNING_IDENTITY:-Quicklaunch Self-Signed}"
+          } >> "$GITHUB_ENV"
+      - name: Store the notary credentials
+        if: matrix.name == 'macOS' && steps.signing.outputs.macos == 'true' && steps.signing.outputs.notarize == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          xcrun notarytool store-credentials notary --keychain "$SIGNING_KEYCHAIN" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          jq --arg keychain "$SIGNING_KEYCHAIN" '.macos.notarize = {keychainProfile: "notary", keychain: $keychain}' \
+            mygo.json > "$RUNNER_TEMP/mygo.json"
+          mv "$RUNNER_TEMP/mygo.json" mygo.json
+
+      - name: Install NSIS, for the Windows installers
+        if: matrix.name == 'Windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Write the Windows certificate
+        if: matrix.name == 'Windows' && steps.signing.outputs.windows == 'true'
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: |
+          sudo apt-get install -y osslsigncode
+          echo "$WINDOWS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/code-signing.pfx"
+          jq --arg certificate "$RUNNER_TEMP/code-signing.pfx" '.windows.certificate = $certificate' \
+            mygo.json > "$RUNNER_TEMP/mygo.json"
+          mv "$RUNNER_TEMP/mygo.json" mygo.json
+
+      - name: Build${{ needs.prepare.outputs.publish == 'true' && ' and upload' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          PLATFORM: ${{ matrix.platform }}
+          PUBLISH: ${{ needs.prepare.outputs.publish }}
+        run: |
+          # A rehearsal builds the apps alone: its version may have no
+          # section in CHANGELOG.md yet, which the update files need.
+          if [ "$PUBLISH" != true ]; then
+            unset MYGO_UPDATER_PRIVATE_KEY
+          fi
+          args=(-platform "$PLATFORM")
+          if [ -n "${SIGNING_IDENTITY:-}" ]; then
+            args+=(-sign "$SIGNING_IDENTITY")
+          fi
+          if [ "$PUBLISH" = true ]; then
+            args+=(-upload)
+          fi
+          go tool mygo build "${args[@]}"
+      - name: Check the signatures
+        if: matrix.name == 'macOS'
+        run: |
+          for app in build/darwin-*/Quicklaunch.app; do
+            codesign --verify --strict --deep --verbose=2 "$app"
+            requirement="$(codesign -d -r - "$app" 2>&1)"
+            echo "$requirement"
+            # Signed with the certificate, macOS knows the app by it, and
+            # keeps what the user allowed it across updates.
+            if [ -n "${SIGNING_IDENTITY:-}" ] && ! grep -q "certificate leaf" <<< "$requirement"; then
+              echo "::error::$app is not signed with the certificate."
+              exit 1
+            fi
+          done
+      - name: Keep the apps
+        if: needs.prepare.outputs.publish != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            build/*/*.dmg
+            build/*/*-setup-*.exe
+          if-no-files-found: error
+      - name: Delete the signing keychain
+        if: always() && env.SIGNING_KEYCHAIN != ''
+        run: security delete-keychain "$SIGNING_KEYCHAIN"
+
+  publish-beta:
+    name: Publish the beta
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.prerelease == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+
+  publish-release:
+    name: Publish the release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    # A maintainer approves it: every installed app updates to it.
+    environment: stable-release
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
