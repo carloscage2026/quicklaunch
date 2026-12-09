@@ -349,10 +349,41 @@ func (x *Index) walkInstead(j *work, err error) error {
 	if stopped := j.ctx.Err(); stopped != nil {
 		return stopped
 	}
+	x.noteWhy(j.r, err)
 	if errors.Is(err, ntfs.ErrUnavailable) {
 		slog.Debug("a volume is not read from its file table, walking its folders", "err", err)
 	} else {
 		slog.Warn("reading a volume's file table failed, walking its folders", "err", err)
 	}
 	return nil
+}
+
+// noteWhy remembers why a root was not read from its volume, if it is
+// something to tell the user: that the prompt was declined, that the account
+// cannot elevate, that there is no journal, that the helper is gone. A drive
+// that is not NTFS, or not a drive of the computer, is no reason to tell.
+func (x *Index) noteWhy(r *root, err error) {
+	x.mu.Lock()
+	r.volumeErr = err
+	x.mu.Unlock()
+	why := NTFSOff
+	switch {
+	case errors.Is(err, ntfs.ErrDeclined):
+		why = NTFSDeclined
+	case errors.Is(err, ntfs.ErrStandardUser):
+		why = NTFSStandardUser
+	case errors.Is(err, ntfs.ErrNoJournal):
+		why = NTFSNoJournal
+	case errors.Is(err, ntfs.ErrHelperLost):
+		why = NTFSLost
+	default:
+		return
+	}
+	x.mu.Lock()
+	changed := x.ntfsWhy != why
+	x.ntfsWhy = why
+	x.mu.Unlock()
+	if changed {
+		x.cfg.OnChange()
+	}
 }

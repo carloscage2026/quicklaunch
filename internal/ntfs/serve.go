@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,6 +31,11 @@ type Server struct {
 	// Authenticated, when set, is called as a client has shown it has the
 	// secret: the helper that waits for the app to speak knows it did.
 	Authenticated func()
+	// Idle, when set, is called when the last call under way has ended: the
+	// helper that is of no use to anyone ends after a while.
+	Idle func()
+
+	active atomic.Int64
 }
 
 // Serve answers the calls of the clients that connect to l, until ctx is done
@@ -74,6 +80,12 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 		slog.Debug("a client of the helper was refused", "err", err)
 		return
 	}
+	s.active.Add(1)
+	defer func() {
+		if s.active.Add(-1) == 0 && s.Idle != nil {
+			s.Idle()
+		}
+	}()
 	if s.Authenticated != nil {
 		s.Authenticated()
 	}

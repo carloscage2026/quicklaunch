@@ -93,15 +93,30 @@ type Status struct {
 	NTFS NTFSState
 }
 
-// NTFSState says how the index reads the drives.
+// NTFSState says how the index reads the drives, and when it does not read
+// them from their file tables, the reason there is to tell the user.
 type NTFSState uint8
 
 const (
-	// NTFSOff is the state when no root is read from a volume's file table.
+	// NTFSOff is the state when no root is read from a volume's file table,
+	// and nothing is to be said of it: the setting is off, or the drives are
+	// not NTFS.
 	NTFSOff NTFSState = iota
 	// NTFSOn is the state when a root is, and its changes come from the
 	// volume's journal.
 	NTFSOn
+	// NTFSDeclined is the state when the user said no to the prompt for
+	// administrator rights, and the drives are walked.
+	NTFSDeclined
+	// NTFSStandardUser is the state when the account cannot give itself
+	// administrator rights.
+	NTFSStandardUser
+	// NTFSNoJournal is the state when a drive has no change journal, and is
+	// walked.
+	NTFSNoJournal
+	// NTFSLost is the state when the helper that reads the drives did not
+	// start, or ended.
+	NTFSLost
 )
 
 // root is the index's state of a root folder. x.mu guards it.
@@ -142,6 +157,9 @@ type root struct {
 	// position the segment is as of: the root is not listed again unless
 	// it does not.
 	resume bool
+	// volumeErr is why the root was last not read from its volume, nil when it
+	// was, or the volume was not tried.
+	volumeErr error
 	// lastScan is when the root was last listed, and scanNotBefore, when
 	// set, the time before which it is not listed again, as a journal that
 	// fails must not make a listing each time.
@@ -178,6 +196,9 @@ type Index struct {
 	// of the last root's, so found counts what all of them found.
 	busy, dirty, saveSoon, scanning bool
 	lastSave                        time.Time
+	// ntfsWhy is why a root was last not read from its volume, when there is
+	// something to tell the user. x.mu guards it.
+	ntfsWhy NTFSState
 	// tailGen counts the changes of what the tails are doing, for Settle.
 	tailGen uint64
 	// hook, when set by a test, is called at points of the work of a
@@ -250,11 +271,18 @@ func (x *Index) Configure(opts Options) {
 	removed := slices.ContainsFunc(x.roots, func(r *root) bool {
 		return !slices.ContainsFunc(opts.Roots, func(p string) bool { return samePath(p, r.path, x.fold()) })
 	})
-	if !first && !changed && !removed && len(opts.Roots) == len(x.roots) && opts.workers() == x.opts.workers() {
+	allowed := !first && opts.NTFS != x.opts.NTFS
+	if !first && !changed && !removed && !allowed && len(opts.Roots) == len(x.roots) && opts.workers() == x.opts.workers() {
 		return // the same roots, taking the same
 	}
 	f := newFilter(opts, x.cfg.GOOS)
 	x.opts, x.filter = opts, f
+	if allowed {
+		x.ntfsWhy = NTFSOff // what was said of the setting as it was is not said of it as it is
+		if r, ok := x.cfg.Volumes.(ntfs.Resetter); ok && opts.NTFS {
+			r.Reset() // a No before is not held against the user who turns it on again
+		}
+	}
 	if changed || removed {
 		// What is under way was looked at with the old options, or under a
 		// root that went: it starts again.
@@ -286,6 +314,9 @@ func (x *Index) Configure(opts Options) {
 			}
 		}
 		r.hash = h
+		if allowed && i >= 0 {
+			stops = append(stops, x.ntfsAllowedChanged(r, opts.NTFS))
+		}
 		r.closed = f.excludedRoot(path) || f.isClosed(path)
 		if r.closed {
 			r.seg, r.ov, r.needScan = nil, nil, false
@@ -312,6 +343,43 @@ func (r *root) stopWatching() {
 		r.stopWatch()
 		r.stopWatch = nil
 	}
+}
+
+// ntfsAllowedChanged applies the user's turning the setting that allows the
+// prompt for administrator rights on or off to a root that was there. On, the
+// drives that are walked are listed again, so the helper is tried. Off, a root
+// that is read through the helper is no longer: its overlay is folded into its
+// segment, which the folders' times are then compared with, as for any root
+// that is walked. A root read directly, by a process that has the rights
+// itself, is left as it is. It returns the tail to stop, once x.mu is let go.
+// x.mu is held.
+func (x *Index) ntfsAllowedChanged(r *root, on bool) *tailer {
+	if on {
+		if r.tail == nil && !r.needScan && !r.closed && x.cfg.Volumes != nil && lackedRights(r.volumeErr) {
+			r.needScan = true
+		}
+		return nil
+	}
+	if r.tail == nil || r.vis == nil {
+		return nil
+	}
+	t := x.detachTailLocked(r)
+	if r.ov != nil {
+		r.seg, r.ov = compact(layer{r.seg, r.ov}), nil
+	}
+	r.vis, r.deep = nil, true
+	if x.cfg.Watcher != nil && r.stopWatch == nil && !r.closed {
+		x.watch(r)
+	}
+	return t
+}
+
+// lackedRights reports whether a volume was not read for want of the rights
+// to, which the user's turning the setting on may give, and not because it is
+// not a drive that can be.
+func lackedRights(err error) bool {
+	return errors.Is(err, ntfs.ErrNeedsElevation) || errors.Is(err, ntfs.ErrDeclined) ||
+		errors.Is(err, ntfs.ErrHelperLost) || errors.Is(err, ntfs.ErrStandardUser)
 }
 
 // load reads the snapshot file, by root in lower case, nil when there is
@@ -658,7 +726,7 @@ func (x *Index) runScan(j *work) {
 		r.stopWatching()
 		clear(r.pending)
 		r.deep, r.watchFailed = false, false
-		r.vis = vis
+		r.vis, r.volumeErr = vis, nil
 		t = x.newTailer(r, src, seg)
 	} else if x.cfg.Watcher != nil && r.stopWatch == nil && !r.closed {
 		x.watch(r)
@@ -771,7 +839,7 @@ func (x *Index) Status() Status {
 	// A listing that waits, as the journal that asked for it failed a short
 	// while ago, is not a scan under way.
 	scanning := slices.ContainsFunc(x.roots, func(r *root) bool { return r.needScan && !r.closed && !now.Before(r.scanNotBefore) })
-	state := NTFSOff
+	state := x.ntfsWhy
 	if slices.ContainsFunc(x.roots, func(r *root) bool { return r.tail != nil }) {
 		state = NTFSOn
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/carloscage2026/quicklaunch/internal/index"
 	"github.com/carloscage2026/quicklaunch/internal/permissions"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
+	"github.com/carloscage2026/quicklaunch/internal/views/prefs"
 )
 
 // indexOptions returns what the index covers on goos: the default roots
@@ -35,6 +36,8 @@ func indexOptions(goos, home string, defaults []string, user settings.Settings, 
 		Exclude:      append(index.DefaultExcludes(goos, home, os.Getenv), user.Index.Exclude...),
 		ExcludeNames: index.DefaultExcludeNames,
 		Hidden:       user.Index.Hidden,
+		// Only Windows has drives to read from their file tables.
+		NTFS: user.Index.NTFS && goos == "windows",
 	}
 	asked := user.Access == settings.AccessFolders && !foldersHeld(goos, user, version)
 	if goos == "darwin" && !fullDisk && !asked {
@@ -57,4 +60,22 @@ func indexOptions(goos, home string, defaults []string, user settings.Settings, 
 // (settings.Settings.LastRunVersion) lets them be read again.
 func foldersHeld(goos string, user settings.Settings, version string) bool {
 	return goos == "darwin" && user.Access == settings.AccessFolders && user.LastRunVersion != version
+}
+
+// ntfsState turns what the index says of how it reads the drives into what the
+// settings window says of it.
+func ntfsState(st index.NTFSState) prefs.NTFSState {
+	switch st {
+	case index.NTFSOn:
+		return prefs.NTFSOn
+	case index.NTFSDeclined:
+		return prefs.NTFSDeclined
+	case index.NTFSStandardUser:
+		return prefs.NTFSStandardUser
+	case index.NTFSNoJournal:
+		return prefs.NTFSNoJournal
+	case index.NTFSLost:
+		return prefs.NTFSLost
+	}
+	return prefs.NTFSNone
 }

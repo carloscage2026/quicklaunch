@@ -340,6 +340,7 @@ func (x *Index) runResume(j *work) {
 		if !errors.Is(err, ntfs.ErrUnavailable) {
 			slog.Warn("reading a volume's journal failed, comparing the snapshot with the disk", "err", err)
 		}
+		r.volumeErr = err
 		r.deep = true // as for a root that was walked
 		if x.cfg.Watcher != nil && r.stopWatch == nil && !r.closed {
 			x.watch(r)

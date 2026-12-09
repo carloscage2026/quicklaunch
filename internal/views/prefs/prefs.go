@@ -23,6 +23,27 @@ import (
 	"github.com/carloscage2026/quicklaunch/locales"
 )
 
+// NTFSState is how the app reads the drives, for the line under the switch
+// that lets it ask for administrator rights on Windows: it is what the index
+// says, as the window need not know the index.
+type NTFSState uint8
+
+const (
+	// NTFSNone has nothing to say: the drives are read folder by folder, as
+	// the switch being off, or a drive that is not NTFS, makes them.
+	NTFSNone NTFSState = iota
+	// NTFSOn is the state when drives are read from their file tables.
+	NTFSOn
+	// NTFSDeclined is the state when the user said No to the prompt.
+	NTFSDeclined
+	// NTFSStandardUser is the state when the account cannot give the rights.
+	NTFSStandardUser
+	// NTFSNoJournal is the state when a drive has no change journal.
+	NTFSNoJournal
+	// NTFSLost is the state when the helper that has the rights stopped.
+	NTFSLost
+)
+
 // Hotkey is the app's global shortcut, as hotkey.Hotkey keeps it.
 type Hotkey interface {
 	// Current returns the registered shortcut, "" for none.
@@ -94,6 +115,8 @@ type Prefs struct {
 	DefaultRoots *ui.Signal[[]string]
 	Entries      *ui.Signal[int]
 	Indexing     *ui.Signal[int] // what a scan found so far, -1 while none runs
+	// NTFS is how the drives are read, which the app tells.
+	NTFS *ui.Signal[NTFSState]
 	// Favorites and Remembered are the history's, which RefreshHistory
 	// reads again as it changes.
 	Favorites  *ui.Signal[[]search.Result]
@@ -111,6 +134,7 @@ type Prefs struct {
 	lang     *ui.Signal[string]
 	terminal *ui.Signal[string]
 	hidden   *ui.Signal[bool]
+	ntfs     *ui.Signal[bool]
 	form     *form
 	up       *updates
 	ctx      *ui.Context
@@ -126,6 +150,7 @@ func New(deps Deps) *Prefs {
 		DefaultRoots: ui.NewSignalFunc[[]string](nil, slices.Equal),
 		Entries:      ui.NewSignal(0),
 		Indexing:     ui.NewSignal(-1),
+		NTFS:         ui.NewSignal(NTFSNone),
 		Favorites:    ui.NewSignalFunc(deps.History.Favorites(), slices.Equal[[]search.Result]),
 		Remembered:   ui.NewSignal(deps.History.Count()),
 		FullDisk:     ui.NewSignal(false),
@@ -135,6 +160,7 @@ func New(deps Deps) *Prefs {
 		lang:         ui.NewSignal(deps.Locale()),
 		terminal:     ui.NewSignal(cur.TerminalApp),
 		hidden:       ui.NewSignal(cur.Index.Hidden),
+		ntfs:         ui.NewSignal(cur.Index.NTFS),
 		form:         newForm(),
 		up:           newUpdates(deps.Updates, cur.Beta),
 	}
@@ -355,6 +381,20 @@ func (p *Prefs) searchPage() {
 			p.update(func(v *settings.Settings) { v.Index.Hidden = on })
 		}
 	})
+	if p.deps.GOOS == "windows" {
+		ui.Column().Style(section).Children(func() {
+			ui.Switch(p.ntfs, locales.SettingsNTFS())
+			ui.Text(locales.SettingsNTFSHint).Style(note)
+			ui.Show(func() bool { return p.NTFS.Get() != NTFSNone }, func() {
+				ui.Text(func() string { return ntfsStatus(p.NTFS.Get()) }).Style(note, s.TextColor(s.Palette.Text))
+			})
+		})
+		ui.Watch(p.ntfs.Get, func(on, _ bool) {
+			if on != p.deps.Settings.Get().Index.NTFS {
+				p.update(func(v *settings.Settings) { v.Index.NTFS = on })
+			}
+		})
+	}
 	ui.Column().Style(section).Children(func() {
 		ui.Text(func() string {
 			if n := p.Indexing.Get(); n >= 0 {
@@ -366,6 +406,23 @@ func (p *Prefs) searchPage() {
 			ui.Button(locales.SettingsRebuild).Disabled(func() bool { return p.Indexing.Get() >= 0 }).OnClick(p.deps.Rebuild)
 		})
 	})
+}
+
+// ntfsStatus returns what to tell the user of how the drives are read.
+func ntfsStatus(st NTFSState) string {
+	switch st {
+	case NTFSOn:
+		return locales.SettingsNTFSOn()
+	case NTFSDeclined:
+		return locales.SettingsNTFSDeclined()
+	case NTFSStandardUser:
+		return locales.SettingsNTFSStandardUser()
+	case NTFSNoJournal:
+		return locales.SettingsNTFSNoJournal()
+	case NTFSLost:
+		return locales.SettingsNTFSLost()
+	}
+	return ""
 }
 
 // RefreshHistory reads the history again, as it changed.

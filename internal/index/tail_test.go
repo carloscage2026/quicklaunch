@@ -945,3 +945,166 @@ func TestTailStatus(t *testing.T) {
 		t.Errorf("Status.NTFS = %v for a root that is walked", got)
 	}
 }
+
+// TestStatusSaysWhyDrivesAreWalked checks the state the settings window
+// shows: why a drive was not read from its volume, when there is something to
+// tell, and nothing when it is only that the drive is not NTFS.
+func TestStatusSaysWhyDrivesAreWalked(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want NTFSState
+	}{
+		{"declined", ntfs.ErrDeclined, NTFSDeclined},
+		{"a standard account", ntfs.ErrStandardUser, NTFSStandardUser},
+		{"no journal", ntfs.ErrNoJournal, NTFSNoJournal},
+		{"the helper lost", fmt.Errorf("%w: gone", ntfs.ErrHelperLost), NTFSLost},
+		{"not NTFS", ntfs.ErrNotNTFS, NTFSOff},
+		{"no rights, and not allowed to ask", ntfs.ErrNeedsElevation, NTFSOff},
+		{"something else", errors.New("boom"), NTFSOff},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			makeTree(t, root, "a.txt")
+			prov := ntfstest.NewProvider()
+			prov.Add(root, ntfstest.New())
+			prov.Fail(root, tt.err)
+			x := newVolumeIndex(t, root, prov, Options{NTFS: true})
+			if got := x.Status().NTFS; got != tt.want {
+				t.Errorf("Status.NTFS = %v, want %v", got, tt.want)
+			}
+			if len(find(t, x, "a.txt", 5)) != 1 {
+				t.Error("the folders were not walked")
+			}
+		})
+	}
+}
+
+// TestStatusForgetsWhyWhenTheSettingChanges checks that what was said of the
+// setting as it was is not said of it as it is.
+func TestStatusForgetsWhyWhenTheSettingChanges(t *testing.T) {
+	root := t.TempDir()
+	makeTree(t, root, "on-disk.txt")
+	vol := ntfstest.New()
+	vol.Create("on-volume.txt")
+	prov := ntfstest.NewProvider()
+	prov.Add(root, vol)
+	prov.Fail(root, ntfs.ErrDeclined)
+	x := newVolumeIndex(t, root, prov, Options{NTFS: true})
+	if got := x.Status().NTFS; got != NTFSDeclined {
+		t.Fatalf("Status.NTFS = %v", got)
+	}
+	// The user turns it off, and on: the provider is told to forget the No, they
+	// are asked again, and say yes.
+	x.Configure(Options{Roots: []string{root}, NTFS: false})
+	settle(t, x)
+	if got := x.Status().NTFS; got != NTFSOff {
+		t.Errorf("after turning it off: %v", got)
+	}
+	if n := prov.Resets(); n != 0 {
+		t.Errorf("the provider was told to forget when the setting went off (%d times)", n)
+	}
+	x.Configure(Options{Roots: []string{root}, NTFS: true})
+	settle(t, x)
+	if prov.Resets() != 1 {
+		t.Errorf("the provider was told to forget %d times as the setting went on, want 1", prov.Resets())
+	}
+	if got := x.Status().NTFS; got != NTFSOn {
+		t.Errorf("after turning it on, and yes: %v", got)
+	}
+	if got := names(t, x, "on-volume"); !slices.Equal(got, []string{"on-volume.txt"}) {
+		t.Errorf("the drive was not read from its volume: %q", got)
+	}
+}
+
+// TestTurningTheSettingOnListsWalkedRootsAgain checks the root that was
+// walked is listed from its volume once the user allows it, and that the
+// prompt is allowed only then.
+func TestTurningTheSettingOnListsWalkedRootsAgain(t *testing.T) {
+	root := t.TempDir()
+	makeTree(t, root, "on-disk.txt")
+	vol := ntfstest.New()
+	vol.Create("on-volume.txt")
+	prov := ntfstest.NewProvider()
+	prov.Add(root, vol)
+	prov.Fail(root, ntfs.ErrNeedsElevation) // no rights, and not allowed to ask
+
+	x := newVolumeIndex(t, root, prov, Options{NTFS: false})
+	if _, elevate := prov.Opened(root); elevate {
+		t.Error("the volume was opened with the prompt allowed, when it was not")
+	}
+	if got := names(t, x, "on-disk"); len(got) != 1 {
+		t.Fatalf("the folders were not walked: %q", got)
+	}
+
+	prov.Fail(root, nil) // the helper starts, the user says yes
+	x.Configure(Options{Roots: []string{root}, NTFS: true})
+	if prov.Resets() != 1 {
+		t.Errorf("the provider was told to forget %d times as the setting went on", prov.Resets())
+	}
+	settle(t, x)
+	if _, elevate := prov.Opened(root); !elevate {
+		t.Error("the volume was not opened with the prompt allowed after the user allowed it")
+	}
+	if got := names(t, x, "on-volume"); !slices.Equal(got, []string{"on-volume.txt"}) {
+		t.Errorf("after turning the setting on: %q", got)
+	}
+	if x.Status().NTFS != NTFSOn {
+		t.Error("the root is not read from its volume")
+	}
+}
+
+// TestTurningTheSettingOffWalksTheRootAgain checks that a root read through
+// the helper goes back to the walk, with what it had, when the user turns the
+// setting off, and that the connection to the helper is let go. A root that a
+// process with the rights reads itself is left alone.
+func TestTurningTheSettingOffWalksTheRootAgain(t *testing.T) {
+	for _, restricted := range []bool{true, false} {
+		t.Run(fmt.Sprint("through the helper ", restricted), func(t *testing.T) {
+			root := t.TempDir()
+			makeTree(t, root, "Docs/on-disk.txt")
+			vol := ntfstest.New()
+			vol.Create("Docs/report.txt")
+			prov := ntfstest.NewProvider()
+			prov.Add(root, vol)
+			if restricted {
+				prov.Restrict(root)
+			}
+			clock := ntfstest.NewClock()
+			watcher := newFakeWatcher()
+			x := New(Config{GOOS: runtime.GOOS, Volumes: prov, Clock: clock, Watcher: watcher,
+				Probe: func(string) error { return nil }})
+			t.Cleanup(x.Close)
+			x.Configure(Options{Roots: []string{root}, NTFS: true})
+			settleBy(t, x)
+			f := &tailFix{t: t, root: root, vol: vol, prov: prov, clock: clock, x: x}
+			// Something the journal said, which is in the overlay.
+			f.step(func(v *ntfstest.Volume) { v.Create("Docs/from-journal.txt") })
+			src := f.tailOf().src
+
+			x.Configure(Options{Roots: []string{root}, NTFS: false})
+			settleBy(t, x)
+			stillRead := x.Status().NTFS == NTFSOn
+			_, err := src.Journal(context.Background())
+			closed := errors.Is(err, ntfs.ErrClosed)
+			if restricted {
+				if stillRead || !closed {
+					t.Errorf("the helper's connection is still used: read %v, closed %v", stillRead, closed)
+				}
+				// What the root had, with what the journal added, stays searchable
+				// until the folders are compared with the disk.
+				if got := names(t, x, "from-journal"); !slices.Equal(got, []string{"from-journal.txt"}) && x.snap.Load().layers[0].seg.ntfs != nil {
+					t.Errorf("what the journal said is lost with the connection: %q", got)
+				}
+				// Then the disk is what the root has: the walk of the folders.
+				waitFor(t, x, func() bool { return len(names(t, x, "on-disk")) == 1 && len(names(t, x, "report")) == 0 })
+				if x.snap.Load().layers[0].seg.ntfs != nil {
+					t.Error("the root is still the volume's after the folders were compared with the disk")
+				}
+			} else if !stillRead || closed {
+				t.Errorf("a root a process with the rights reads was let go of: read %v, closed %v", stillRead, closed)
+			}
+		})
+	}
+}

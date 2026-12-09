@@ -1181,6 +1181,130 @@ func (msgs Messages) SettingsIndexStatus(count int) string {
 	return Catalog.Format(msgs.locale, "settingsIndexStatus", map[string]any{"count": count})
 }
 
+// SettingsNTFS says "Index drives faster, with administrator rights"
+// in the language the app shows.
+//
+// The switch, on Windows, that lets the app ask for administrator rights to
+// list drives from NTFS's file tables and follow their change journals.
+func SettingsNTFS() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFS() })
+}
+
+// SettingsNTFS says "Index drives faster, with administrator rights"
+// in the language of msgs.
+//
+// The switch, on Windows, that lets the app ask for administrator rights to
+// list drives from NTFS's file tables and follow their change journals.
+func (msgs Messages) SettingsNTFS() string {
+	return Catalog.Format(msgs.locale, "settingsNTFS", nil)
+}
+
+// SettingsNTFSHint says "Lists a drive in seconds, and finds new files within a second. Windows asks you to allow it each time Quicklaunch sta…"
+// in the language the app shows.
+//
+// Under the switch: what it does, and that the user is asked each launch.
+// NTFS is Windows' file system.
+func SettingsNTFSHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFSHint() })
+}
+
+// SettingsNTFSHint says "Lists a drive in seconds, and finds new files within a second. Windows asks you to allow it each time Quicklaunch sta…"
+// in the language of msgs.
+//
+// Under the switch: what it does, and that the user is asked each launch.
+// NTFS is Windows' file system.
+func (msgs Messages) SettingsNTFSHint() string {
+	return Catalog.Format(msgs.locale, "settingsNTFSHint", nil)
+}
+
+// SettingsNTFSOn says "Reading drives from their file tables."
+// in the language the app shows.
+//
+// Status under the switch: drives are listed from NTFS's master file table
+// and followed by its change journal.
+func SettingsNTFSOn() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFSOn() })
+}
+
+// SettingsNTFSOn says "Reading drives from their file tables."
+// in the language of msgs.
+//
+// Status under the switch: drives are listed from NTFS's master file table
+// and followed by its change journal.
+func (msgs Messages) SettingsNTFSOn() string {
+	return Catalog.Format(msgs.locale, "settingsNTFSOn", nil)
+}
+
+// SettingsNTFSDeclined says "Administrator rights were declined. Drives are read folder by folder until you turn this off and on."
+// in the language the app shows.
+//
+// Status under the switch: the user said No to the Windows prompt.
+func SettingsNTFSDeclined() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFSDeclined() })
+}
+
+// SettingsNTFSDeclined says "Administrator rights were declined. Drives are read folder by folder until you turn this off and on."
+// in the language of msgs.
+//
+// Status under the switch: the user said No to the Windows prompt.
+func (msgs Messages) SettingsNTFSDeclined() string {
+	return Catalog.Format(msgs.locale, "settingsNTFSDeclined", nil)
+}
+
+// SettingsNTFSStandardUser says "This account cannot give administrator rights. Drives are read folder by folder."
+// in the language the app shows.
+//
+// Status under the switch: a standard Windows account, which cannot approve
+// the prompt for itself.
+func SettingsNTFSStandardUser() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFSStandardUser() })
+}
+
+// SettingsNTFSStandardUser says "This account cannot give administrator rights. Drives are read folder by folder."
+// in the language of msgs.
+//
+// Status under the switch: a standard Windows account, which cannot approve
+// the prompt for itself.
+func (msgs Messages) SettingsNTFSStandardUser() string {
+	return Catalog.Format(msgs.locale, "settingsNTFSStandardUser", nil)
+}
+
+// SettingsNTFSNoJournal says "A drive has no change journal. It is read folder by folder."
+// in the language the app shows.
+//
+// Status under the switch: the NTFS change journal, which records the
+// changes of a drive, is not turned on for a drive.
+func SettingsNTFSNoJournal() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFSNoJournal() })
+}
+
+// SettingsNTFSNoJournal says "A drive has no change journal. It is read folder by folder."
+// in the language of msgs.
+//
+// Status under the switch: the NTFS change journal, which records the
+// changes of a drive, is not turned on for a drive.
+func (msgs Messages) SettingsNTFSNoJournal() string {
+	return Catalog.Format(msgs.locale, "settingsNTFSNoJournal", nil)
+}
+
+// SettingsNTFSLost says "The helper that reads drives stopped. Drives are read folder by folder until you turn this off and on."
+// in the language the app shows.
+//
+// Status under the switch: the separate process that has administrator
+// rights did not start, or ended.
+func SettingsNTFSLost() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNTFSLost() })
+}
+
+// SettingsNTFSLost says "The helper that reads drives stopped. Drives are read folder by folder until you turn this off and on."
+// in the language of msgs.
+//
+// Status under the switch: the separate process that has administrator
+// rights did not start, or ended.
+func (msgs Messages) SettingsNTFSLost() string {
+	return Catalog.Format(msgs.locale, "settingsNTFSLost", nil)
+}
+
 // SettingsRebuild says "Rebuild Index"
 // in the language the app shows.
 //

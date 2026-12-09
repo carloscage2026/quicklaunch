@@ -99,6 +99,48 @@ func TestUpdateWritesAndReadsBack(t *testing.T) {
 	}
 }
 
+// TestNTFSSetting checks that the setting that lets the app ask for
+// administrator rights is kept and changes the settings, and that it is
+// not in a file while off: settings from before it are read as they were,
+// and what is written is read by an older app without a key it does not know.
+func TestNTFSSetting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s, err := Open(path, fixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Get().Index.NTFS {
+		t.Fatal("the setting is on in a new file")
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "ntfs") {
+		t.Errorf("a file with the setting off names it: %s", data)
+	}
+	var told int
+	s.OnChange(func(Settings) { told++ })
+	if err := s.Update(func(v *Settings) { v.Index.NTFS = true }); err != nil || told != 1 {
+		t.Fatalf("turning it on: %v, told %d times", err, told)
+	}
+	if err := s.Update(func(v *Settings) { v.Index.NTFS = true }); err != nil || told != 1 {
+		t.Errorf("turning it on again: %v, told %d times", err, told)
+	}
+	again, err := Open(path, fixed)
+	if err != nil || !again.Get().Index.NTFS {
+		t.Fatalf("read back: %v, %+v", err, again.Get().Index)
+	}
+	if err := s.Update(func(v *Settings) { v.Index.NTFS = false }); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "ntfs") {
+		t.Errorf("a file with the setting turned off names it: %s", data)
+	}
+	if (Index{NTFS: true}).Equal(Index{}) {
+		t.Error("Equal ignores the setting")
+	}
+	if got := (Settings{Index: Index{NTFS: true}}).Clone(); !got.Index.NTFS {
+		t.Error("Clone drops the setting")
+	}
+}
+
 func TestAccessAndOnboarded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	s, err := Open(path, fixed)

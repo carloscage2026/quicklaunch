@@ -85,6 +85,11 @@ type Index struct {
 	Exclude []string `json:"exclude,omitempty"`
 	// Hidden indexes hidden files and folders too.
 	Hidden bool `json:"hidden,omitempty"`
+	// NTFS lets the app ask for administrator rights, on Windows, to list
+	// the drives from their file tables and follow them by their journals,
+	// which is fast. It is a field of its own that is left out when off, so
+	// settings files that never had it are read as they were.
+	NTFS bool `json:"ntfs,omitempty"`
 }
 
 // Clone returns a copy of s that shares no slice with it.
@@ -104,8 +109,8 @@ func (s Settings) Clone() Settings {
 
 // Equal reports whether two settings of the index are the same.
 func (x Index) Equal(o Index) bool {
-	return x.Hidden == o.Hidden && slices.Equal(x.Roots, o.Roots) && slices.Equal(x.RemovedRoots, o.RemovedRoots) &&
-		slices.Equal(x.Exclude, o.Exclude)
+	return x.Hidden == o.Hidden && x.NTFS == o.NTFS && slices.Equal(x.Roots, o.Roots) &&
+		slices.Equal(x.RemovedRoots, o.RemovedRoots) && slices.Equal(x.Exclude, o.Exclude)
 }
 
 // Equal reports whether two settings are the same.

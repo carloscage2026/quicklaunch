@@ -21,6 +21,10 @@ type provider struct {
 	gate gate[*helper]
 }
 
+// Reset forgets a No, or a failure of the helper: the setting that lets the
+// app ask was turned on again.
+func (p *provider) Reset() { p.gate.forget() }
+
 func (p *provider) Open(ctx context.Context, root string, mayElevate bool) (Source, error) {
 	if !isDriveRoot(root) {
 		return nil, fmt.Errorf("%w: not the root of a drive", ErrUnavailable)
@@ -52,7 +56,7 @@ func (p *provider) Open(ctx context.Context, root string, mayElevate bool) (Sour
 	if kind, err := ElevationType(); mayElevate && err == nil && kind == ElevationDefault {
 		return nil, ErrStandardUser
 	}
-	h, err := p.gate.get(ctx, mayElevate, launchHelper, (*helper).alive, (*helper).close)
+	h, err := p.gate.get(ctx, mayElevate, launchHelper, (*helper).status, (*helper).close)
 	if err != nil {
 		return nil, err
 	}

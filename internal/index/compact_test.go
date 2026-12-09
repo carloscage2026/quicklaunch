@@ -460,8 +460,8 @@ func TestResumeWhenTheJournalMoved(t *testing.T) {
 				if got := names(t, second, "report"); len(got) != 0 {
 					t.Errorf("the snapshot is still found after the folders were walked: %q", got)
 				}
-				if second.Status().NTFS != NTFSOff {
-					t.Error("a root with no journal is read from the volume")
+				if got := second.Status().NTFS; got != NTFSNoJournal {
+					t.Errorf("a root with no journal says %v, want NTFSNoJournal: the window tells why it is walked", got)
 				}
 				return
 			}

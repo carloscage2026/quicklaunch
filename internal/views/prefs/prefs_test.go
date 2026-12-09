@@ -372,6 +372,91 @@ func TestExcludedHiddenAndRebuild(t *testing.T) {
 	}
 }
 
+func TestNTFSSwitchOnWindows(t *testing.T) {
+	f := newFixture(t, "windows")
+	if err := f.tt.Click("Search"); err != nil {
+		t.Fatal(err)
+	}
+	f.reveal("Index drives faster, with administrator rights")
+	if f.store.Get().Index.NTFS {
+		t.Fatal("the setting is on before it is turned on")
+	}
+	if f.tt.HasText("Reading drives from their file tables.") {
+		t.Error("a status is shown for a state with nothing to say")
+	}
+	if !f.tt.HasText("Windows asks you to allow it each time Quicklaunch starts.") {
+		t.Errorf("the hint is missing: %q", f.tt.Texts())
+	}
+
+	if err := f.tt.Click("Index drives faster, with administrator rights"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.store.Get().Index.NTFS {
+		t.Error("the switch saved nothing")
+	}
+	if err := f.tt.Click("Index drives faster, with administrator rights"); err != nil {
+		t.Fatal(err)
+	}
+	if f.store.Get().Index.NTFS {
+		t.Error("the switch did not turn off")
+	}
+
+	// What the index says of how it reads the drives shows under the switch.
+	for _, tc := range []struct {
+		state NTFSState
+		en    string
+		zh    string
+	}{
+		{NTFSOn, "Reading drives from their file tables.", "正在从磁盘的文件表读取。"},
+		{NTFSDeclined, "Administrator rights were declined. Drives are read folder by folder until you turn this off and on.", "管理员权限被拒绝。关闭再打开此开关之前，会逐个文件夹读取磁盘。"},
+		{NTFSStandardUser, "This account cannot give administrator rights. Drives are read folder by folder.", "此账户无法授予管理员权限，会逐个文件夹读取磁盘。"},
+		{NTFSNoJournal, "A drive has no change journal. It is read folder by folder.", "有的磁盘没有更改日志，会逐个文件夹读取它。"},
+		{NTFSLost, "The helper that reads drives stopped. Drives are read folder by folder until you turn this off and on.", "读取磁盘的辅助进程已停止。关闭再打开此开关之前，会逐个文件夹读取磁盘。"},
+	} {
+		f.p.NTFS.Set(tc.state)
+		f.tt.Frame()
+		if !f.tt.HasText(tc.en) {
+			t.Errorf("state %d: texts %q, want %q", tc.state, f.tt.Texts(), tc.en)
+		}
+		f.tt.SetLocale("zh-Hans")
+		f.tt.Frame()
+		if !f.tt.HasText(tc.zh) {
+			t.Errorf("state %d in Chinese: texts %q, want %q", tc.state, f.tt.Texts(), tc.zh)
+		}
+		f.tt.SetLocale("en")
+		f.tt.Frame()
+	}
+	f.p.NTFS.Set(NTFSNone)
+	f.tt.Frame()
+	if f.tt.HasText("Reading drives from their file tables.") || f.tt.HasText("Administrator rights were declined.") {
+		t.Error("a status stays when there is none")
+	}
+
+	for _, a := range f.tt.AccessAll() {
+		switch a.Role {
+		case ui.RoleButton, ui.RoleSwitch, ui.RoleRadio, ui.RoleTextField:
+			if a.Name == "" {
+				t.Errorf("a %v without a name", a.Role)
+			}
+		}
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("signals read without a binding: %v", u)
+	}
+}
+
+func TestNoNTFSSwitchElsewhere(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		f := newFixture(t, goos)
+		if err := f.tt.Click("Search"); err != nil {
+			t.Fatal(err)
+		}
+		if f.tt.HasText("Index drives faster") {
+			t.Errorf("%s has drives to read from file tables, which only Windows does: the page offers it", goos)
+		}
+	}
+}
+
 func TestHistoryPage(t *testing.T) {
 	f := newFixture(t, "darwin")
 	if err := f.tt.Click("Favorites & History"); err != nil {

@@ -366,6 +366,34 @@
       }
     }
   },
+  "settingsNTFS": "Index drives faster, with administrator rights",
+  "@settingsNTFS": {
+    "description": "The switch, on Windows, that lets the app ask for administrator rights to list drives from NTFS's file tables and follow their change journals."
+  },
+  "settingsNTFSHint": "Lists a drive in seconds, and finds new files within a second. Windows asks you to allow it each time Quicklaunch starts.",
+  "@settingsNTFSHint": {
+    "description": "Under the switch: what it does, and that the user is asked each launch. NTFS is Windows' file system."
+  },
+  "settingsNTFSOn": "Reading drives from their file tables.",
+  "@settingsNTFSOn": {
+    "description": "Status under the switch: drives are listed from NTFS's master file table and followed by its change journal."
+  },
+  "settingsNTFSDeclined": "Administrator rights were declined. Drives are read folder by folder until you turn this off and on.",
+  "@settingsNTFSDeclined": {
+    "description": "Status under the switch: the user said No to the Windows prompt."
+  },
+  "settingsNTFSStandardUser": "This account cannot give administrator rights. Drives are read folder by folder.",
+  "@settingsNTFSStandardUser": {
+    "description": "Status under the switch: a standard Windows account, which cannot approve the prompt for itself."
+  },
+  "settingsNTFSNoJournal": "A drive has no change journal. It is read folder by folder.",
+  "@settingsNTFSNoJournal": {
+    "description": "Status under the switch: the NTFS change journal, which records the changes of a drive, is not turned on for a drive."
+  },
+  "settingsNTFSLost": "The helper that reads drives stopped. Drives are read folder by folder until you turn this off and on.",
+  "@settingsNTFSLost": {
+    "description": "Status under the switch: the separate process that has administrator rights did not start, or ended."
+  },
   "settingsRebuild": "Rebuild Index",
   "@settingsRebuild": {
     "description": "The button that scans every location again."

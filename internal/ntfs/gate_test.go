@@ -10,7 +10,7 @@ import (
 // fakeHelper is a helper for tests of the gate.
 type fakeHelper struct {
 	id      int
-	alive   bool
+	status  helperStatus
 	dropped bool
 }
 
@@ -27,11 +27,11 @@ func (l *launcher) launch(context.Context) (*fakeHelper, error) {
 	if l.next != nil {
 		return nil, l.next
 	}
-	return &fakeHelper{id: l.asked, alive: true}, nil
+	return &fakeHelper{id: l.asked, status: helperRunning}, nil
 }
 
 func get(g *gate[*fakeHelper], ctx context.Context, mayAsk bool, l *launcher) (*fakeHelper, error) {
-	return g.get(ctx, mayAsk, l.launch, func(h *fakeHelper) bool { return h.alive }, func(h *fakeHelper) { h.dropped = true })
+	return g.get(ctx, mayAsk, l.launch, func(h *fakeHelper) helperStatus { return h.status }, func(h *fakeHelper) { h.dropped = true })
 }
 
 func TestGateAsksOnce(t *testing.T) {
@@ -63,46 +63,67 @@ func TestGateRemembersNo(t *testing.T) {
 	if l.asked != 1 {
 		t.Errorf("the user was asked %d times after saying no", l.asked)
 	}
-	// The setting turned off, and on again, asks again.
+	// With the setting off nothing is asked, and the No is still held.
 	if _, err := get(&g, context.Background(), false, l); !errors.Is(err, ErrNeedsElevation) {
 		t.Errorf("get with the setting off = %v", err)
 	}
+	// The setting turned on again forgets it: the user is asked again.
+	g.forget()
 	l.next = nil
 	if h, err := get(&g, context.Background(), true, l); err != nil || h == nil || l.asked != 2 {
 		t.Errorf("after the setting was turned on again: %v, %v, asked %d times", h, err, l.asked)
 	}
 }
 
-func TestGateDoesNotRestartAHelperThatEnded(t *testing.T) {
+func TestGateDoesNotRestartAHelperThatFailed(t *testing.T) {
 	var g gate[*fakeHelper]
 	l := &launcher{}
 	h, _ := get(&g, context.Background(), true, l)
-	h.alive = false
-	if _, err := get(&g, context.Background(), true, l); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("get after the helper ended = %v", err)
+	h.status = helperFailed
+	if _, err := get(&g, context.Background(), true, l); !errors.Is(err, ErrHelperLost) {
+		t.Fatalf("get after the helper failed = %v", err)
 	}
 	if !h.dropped {
-		t.Error("the helper that ended was not let go of")
+		t.Error("the helper that failed was not let go of")
 	}
-	if _, err := get(&g, context.Background(), true, l); !errors.Is(err, ErrUnavailable) || l.asked != 1 {
-		t.Errorf("get again = %v, asked %d times: a helper that ended is not started again by itself", err, l.asked)
+	if _, err := get(&g, context.Background(), true, l); !errors.Is(err, ErrHelperLost) || l.asked != 1 {
+		t.Errorf("get again = %v, asked %d times: a helper that failed is not started again by itself", err, l.asked)
 	}
-	// Turned off, and on: a new one.
-	get(&g, context.Background(), false, l)
+	g.forget()
 	if h2, err := get(&g, context.Background(), true, l); err != nil || h2 == h || l.asked != 2 {
 		t.Errorf("after the setting was turned on again: %v, %v, asked %d times", h2, err, l.asked)
 	}
 }
 
-func TestGateSettingOffLetsGoOfARunningHelper(t *testing.T) {
+// TestGateStartsAHelperThatWentOnItsOwn checks that a helper that ended as it
+// was to, as it was not used, is started again for the call that needs it.
+func TestGateStartsAHelperThatWentOnItsOwn(t *testing.T) {
+	var g gate[*fakeHelper]
+	l := &launcher{}
+	h, _ := get(&g, context.Background(), true, l)
+	h.status = helperExited
+	h2, err := get(&g, context.Background(), true, l)
+	if err != nil || h2 == h || l.asked != 2 || !h.dropped {
+		t.Errorf("get = %v, %v, asked %d times, let go of the old one: %v", h2, err, l.asked, h.dropped)
+	}
+}
+
+func TestGateSettingOffLeavesARunningHelper(t *testing.T) {
 	var g gate[*fakeHelper]
 	l := &launcher{}
 	h, _ := get(&g, context.Background(), true, l)
 	if _, err := get(&g, context.Background(), false, l); !errors.Is(err, ErrNeedsElevation) {
 		t.Fatalf("get = %v", err)
 	}
-	if !h.dropped {
-		t.Error("the running helper was kept when the setting went off")
+	if h.dropped {
+		t.Error("a running helper was let go of when the setting went off, which makes the next turning on ask again")
+	}
+	if got, err := get(&g, context.Background(), true, l); err != nil || got != h || l.asked != 1 {
+		t.Errorf("after turning it on again: %v, %v, asked %d times, want the same helper and no prompt", got, err, l.asked)
+	}
+	g.forget() // leaves what is running
+	if got, _ := get(&g, context.Background(), true, l); got != h {
+		t.Error("forgetting dropped a running helper")
 	}
 }
 
@@ -125,8 +146,8 @@ func TestGateDoesNotRetryAFailureToStart(t *testing.T) {
 	boom := errors.New("boom")
 	l := &launcher{next: boom}
 	for range 3 {
-		if _, err := get(&g, context.Background(), true, l); !errors.Is(err, boom) {
-			t.Fatalf("get = %v", err)
+		if _, err := get(&g, context.Background(), true, l); !errors.Is(err, boom) || !errors.Is(err, ErrHelperLost) || !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("get = %v, want the failure, as ErrHelperLost", err)
 		}
 	}
 	if l.asked != 1 {

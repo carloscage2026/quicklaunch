@@ -4,7 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/carloscage2026/quicklaunch/internal/index"
 	"github.com/carloscage2026/quicklaunch/internal/settings"
+	"github.com/carloscage2026/quicklaunch/internal/views/prefs"
 )
 
 func TestIndexOptions(t *testing.T) {
@@ -53,6 +55,45 @@ func TestIndexOptionsFollowSettings(t *testing.T) {
 	}
 	if !slices.Contains(got.Exclude, "/Users/ada/Downloads/old") || !slices.Contains(got.Exclude, "/Users/ada/Library") || !got.Hidden {
 		t.Errorf("options %+v", got)
+	}
+}
+
+// TestIndexOptionsNTFS checks that the setting that lets the app ask for
+// administrator rights reaches the index on Windows, and only there.
+func TestIndexOptionsNTFS(t *testing.T) {
+	for _, tc := range []struct {
+		goos string
+		on   bool
+		want bool
+	}{
+		{"windows", true, true},
+		{"windows", false, false},
+		{"darwin", true, false}, // a settings file taken from a Windows machine, or edited
+		{"linux", true, false},
+	} {
+		user := settings.Settings{Index: settings.Index{NTFS: tc.on}}
+		got := indexOptions(tc.goos, "/home/ada", []string{"/home/ada"}, user, true, "0.2.0")
+		if got.NTFS != tc.want {
+			t.Errorf("%s with the setting %v: NTFS = %v, want %v", tc.goos, tc.on, got.NTFS, tc.want)
+		}
+	}
+}
+
+func TestNTFSState(t *testing.T) {
+	for _, tc := range []struct {
+		in   index.NTFSState
+		want prefs.NTFSState
+	}{
+		{index.NTFSOff, prefs.NTFSNone},
+		{index.NTFSOn, prefs.NTFSOn},
+		{index.NTFSDeclined, prefs.NTFSDeclined},
+		{index.NTFSStandardUser, prefs.NTFSStandardUser},
+		{index.NTFSNoJournal, prefs.NTFSNoJournal},
+		{index.NTFSLost, prefs.NTFSLost},
+	} {
+		if got := ntfsState(tc.in); got != tc.want {
+			t.Errorf("ntfsState(%v) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }
 

@@ -126,6 +126,11 @@ var (
 	// files and rights are not the user's.
 	ErrStandardUser = fmt.Errorf("%w: the account cannot elevate", ErrUnavailable)
 
+	// ErrHelperLost is returned when the elevated helper did not start, or
+	// ended: the volumes are not read through it again before the setting that
+	// allows it is turned off and on.
+	ErrHelperLost = fmt.Errorf("%w: the helper is not running", ErrUnavailable)
+
 	// ErrCursorLost is returned by Read when the journal no longer holds
 	// the position asked for, or is another journal. The caller lists the
 	// volume again.
@@ -147,4 +152,12 @@ type Restricted interface {
 func IsRestricted(src Source) bool {
 	r, ok := src.(Restricted)
 	return ok && r.Restricted()
+}
+
+// Resetter is implemented by a Provider that remembers answers it was given,
+// as the user's No to the prompt: the index calls Reset when the user turns
+// the setting that allows the prompt on, so a No before is not held against
+// them.
+type Resetter interface {
+	Reset()
 }

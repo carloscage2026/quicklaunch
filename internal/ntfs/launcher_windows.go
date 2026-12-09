@@ -33,11 +33,21 @@ type helper struct {
 	pid     uint32
 }
 
-// alive reports whether the helper's process is running.
-func (h *helper) alive() bool {
-	ev, err := windows.WaitForSingleObject(h.process, 0)
-	return err == nil && ev == uint32(windows.WAIT_TIMEOUT)
+// status says whether the helper's process is running, and if it is not,
+// whether it ended as it was to: with the exit code of 0.
+func (h *helper) status() helperStatus {
+	if ev, err := windows.WaitForSingleObject(h.process, 0); err == nil && ev == uint32(windows.WAIT_TIMEOUT) {
+		return helperRunning
+	}
+	var code uint32
+	if err := windows.GetExitCodeProcess(h.process, &code); err == nil && code == 0 {
+		return helperExited
+	}
+	return helperFailed
 }
+
+// alive reports whether the helper's process is running.
+func (h *helper) alive() bool { return h.status() == helperRunning }
 
 func (h *helper) close() { windows.CloseHandle(h.process) }
 

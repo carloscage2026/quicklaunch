@@ -23,6 +23,10 @@ import (
 // moments.
 const helperIdle = 30 * time.Second
 
+// helperLinger is how long a helper that no call is using stays: the setting
+// that lets it be started turned off ends the calls, and it goes soon after.
+const helperLinger = 2 * time.Minute
+
 // pipePath returns the path of the named pipe of a helper.
 func pipePath(name string) string { return `\\.\pipe\` + name }
 
@@ -83,6 +87,7 @@ func runHelper(ctx context.Context, a helperArgs) error {
 		return err
 	}
 	srv.Authenticated = func() { idle.Stop() }
+	srv.Idle = func() { idle.Reset(helperLinger) }
 	go func() { // with the app
 		windows.WaitForSingleObject(parent, windows.INFINITE)
 		cancel()

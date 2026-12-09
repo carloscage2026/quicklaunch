@@ -2,6 +2,7 @@ package ntfstest
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/carloscage2026/quicklaunch/internal/ntfs"
@@ -17,6 +18,7 @@ type Provider struct {
 	opened     map[string]int
 	elevate    map[string]bool
 	restricted map[string]bool
+	resets     int
 }
 
 // NewProvider returns a Provider of no volumes.
@@ -37,6 +39,27 @@ func (p *Provider) Restrict(root string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.restricted[root] = true
+}
+
+// Reset forgets the answers a provider holds on to: a No of the user's, and a
+// helper that is gone, as the provider of Windows does when the user turns the
+// setting on again.
+func (p *Provider) Reset() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resets++
+	for root, err := range p.fail {
+		if errors.Is(err, ntfs.ErrDeclined) || errors.Is(err, ntfs.ErrHelperLost) {
+			delete(p.fail, root)
+		}
+	}
+}
+
+// Resets returns how many times Reset was called.
+func (p *Provider) Resets() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.resets
 }
 
 // Fail makes opening root fail with err, until it is called with nil.

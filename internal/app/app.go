@@ -462,6 +462,7 @@ func (a *App) OpenSettings() {
 		a.prefs.FoldersHeld.Set(a.panel.Banner.Peek() == panel.FoldersHeld)
 		st := a.index.Status()
 		a.prefs.Entries.Set(st.Entries)
+		a.prefs.NTFS.Set(ntfsState(st.NTFS))
 		a.prefsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:     locales.SettingsTitle(),
 			Width:     720,
@@ -660,6 +661,7 @@ func (a *App) indexChanged() {
 		if a.prefs != nil {
 			a.prefs.Indexing.Set(found)
 			a.prefs.Entries.Set(st.Entries)
+			a.prefs.NTFS.Set(ntfsState(st.NTFS))
 		}
 		if st.Gen != a.lastIndexGen {
 			a.lastIndexGen = st.Gen
