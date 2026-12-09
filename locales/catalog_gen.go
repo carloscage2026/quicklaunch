@@ -461,3 +461,379 @@ func TrayTooltip() string {
 func (msgs Messages) TrayTooltip() string {
 	return Catalog.Format(msgs.locale, "trayTooltip", nil)
 }
+
+// SettingsTitle says "Quicklaunch Settings"
+// in the language the app shows.
+//
+// The title of the settings window. Quicklaunch is the app's name, not
+// translated.
+func SettingsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTitle() })
+}
+
+// SettingsTitle says "Quicklaunch Settings"
+// in the language of msgs.
+//
+// The title of the settings window. Quicklaunch is the app's name, not
+// translated.
+func (msgs Messages) SettingsTitle() string {
+	return Catalog.Format(msgs.locale, "settingsTitle", nil)
+}
+
+// SettingsSectionsLabel says "Settings"
+// in the language the app shows.
+//
+// The accessible name of the list of the settings' pages, at the window's
+// side.
+func SettingsSectionsLabel() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSectionsLabel() })
+}
+
+// SettingsSectionsLabel says "Settings"
+// in the language of msgs.
+//
+// The accessible name of the list of the settings' pages, at the window's
+// side.
+func (msgs Messages) SettingsSectionsLabel() string {
+	return Catalog.Format(msgs.locale, "settingsSectionsLabel", nil)
+}
+
+// SettingsGeneral says "General"
+// in the language the app shows.
+//
+// The page of general settings: the hotkey, login, language, terminal.
+func SettingsGeneral() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsGeneral() })
+}
+
+// SettingsGeneral says "General"
+// in the language of msgs.
+//
+// The page of general settings: the hotkey, login, language, terminal.
+func (msgs Messages) SettingsGeneral() string {
+	return Catalog.Format(msgs.locale, "settingsGeneral", nil)
+}
+
+// SettingsSearch says "Search"
+// in the language the app shows.
+//
+// The page of what the file index covers.
+func SettingsSearch() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSearch() })
+}
+
+// SettingsSearch says "Search"
+// in the language of msgs.
+//
+// The page of what the file index covers.
+func (msgs Messages) SettingsSearch() string {
+	return Catalog.Format(msgs.locale, "settingsSearch", nil)
+}
+
+// SettingsHotkey says "Hotkey"
+// in the language the app shows.
+//
+// The label of the field recording the global shortcut that shows the
+// panel.
+func SettingsHotkey() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHotkey() })
+}
+
+// SettingsHotkey says "Hotkey"
+// in the language of msgs.
+//
+// The label of the field recording the global shortcut that shows the
+// panel.
+func (msgs Messages) SettingsHotkey() string {
+	return Catalog.Format(msgs.locale, "settingsHotkey", nil)
+}
+
+// SettingsHotkeyHint says "Press it anywhere to show or hide the panel. macOS gives a shortcut to every app that asks for it: pick one no other …"
+// in the language the app shows.
+//
+// Below the hotkey field.
+func SettingsHotkeyHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHotkeyHint() })
+}
+
+// SettingsHotkeyHint says "Press it anywhere to show or hide the panel. macOS gives a shortcut to every app that asks for it: pick one no other …"
+// in the language of msgs.
+//
+// Below the hotkey field.
+func (msgs Messages) SettingsHotkeyHint() string {
+	return Catalog.Format(msgs.locale, "settingsHotkeyHint", nil)
+}
+
+// SettingsHotkeyTaken says "{keys} is used by another app."
+// in the language the app shows.
+//
+// When the hotkey the user recorded is taken.
+func SettingsHotkeyTaken(keys string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHotkeyTaken(keys) })
+}
+
+// SettingsHotkeyTaken says "{keys} is used by another app."
+// in the language of msgs.
+//
+// When the hotkey the user recorded is taken.
+func (msgs Messages) SettingsHotkeyTaken(keys string) string {
+	return Catalog.Format(msgs.locale, "settingsHotkeyTaken", map[string]any{"keys": keys})
+}
+
+// SettingsHotkeyNone says "No hotkey: open the panel from the menu bar icon."
+// in the language the app shows.
+//
+// When the user cleared the hotkey.
+func SettingsHotkeyNone() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHotkeyNone() })
+}
+
+// SettingsHotkeyNone says "No hotkey: open the panel from the menu bar icon."
+// in the language of msgs.
+//
+// When the user cleared the hotkey.
+func (msgs Messages) SettingsHotkeyNone() string {
+	return Catalog.Format(msgs.locale, "settingsHotkeyNone", nil)
+}
+
+// SettingsOpenAtLogin says "Open at login"
+// in the language the app shows.
+//
+// The switch that starts the app when the user logs in.
+func SettingsOpenAtLogin() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsOpenAtLogin() })
+}
+
+// SettingsOpenAtLogin says "Open at login"
+// in the language of msgs.
+//
+// The switch that starts the app when the user logs in.
+func (msgs Messages) SettingsOpenAtLogin() string {
+	return Catalog.Format(msgs.locale, "settingsOpenAtLogin", nil)
+}
+
+// SettingsLanguage says "Language"
+// in the language the app shows.
+//
+// The label of the choice of the app's language.
+func SettingsLanguage() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLanguage() })
+}
+
+// SettingsLanguage says "Language"
+// in the language of msgs.
+//
+// The label of the choice of the app's language.
+func (msgs Messages) SettingsLanguage() string {
+	return Catalog.Format(msgs.locale, "settingsLanguage", nil)
+}
+
+// SettingsLanguageSystem says "Same as the system"
+// in the language the app shows.
+//
+// The choice of the language the system uses.
+func SettingsLanguageSystem() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLanguageSystem() })
+}
+
+// SettingsLanguageSystem says "Same as the system"
+// in the language of msgs.
+//
+// The choice of the language the system uses.
+func (msgs Messages) SettingsLanguageSystem() string {
+	return Catalog.Format(msgs.locale, "settingsLanguageSystem", nil)
+}
+
+// SettingsTerminal says "Terminal app"
+// in the language the app shows.
+//
+// The field naming the terminal that Open in Terminal opens (macOS).
+func SettingsTerminal() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTerminal() })
+}
+
+// SettingsTerminal says "Terminal app"
+// in the language of msgs.
+//
+// The field naming the terminal that Open in Terminal opens (macOS).
+func (msgs Messages) SettingsTerminal() string {
+	return Catalog.Format(msgs.locale, "settingsTerminal", nil)
+}
+
+// SettingsTerminalHint says "The app's name, such as Terminal, iTerm or Ghostty."
+// in the language the app shows.
+//
+// Below the terminal field.
+func SettingsTerminalHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTerminalHint() })
+}
+
+// SettingsTerminalHint says "The app's name, such as Terminal, iTerm or Ghostty."
+// in the language of msgs.
+//
+// Below the terminal field.
+func (msgs Messages) SettingsTerminalHint() string {
+	return Catalog.Format(msgs.locale, "settingsTerminalHint", nil)
+}
+
+// SettingsLocations says "Indexed locations"
+// in the language the app shows.
+//
+// The heading of the folders the file index covers.
+func SettingsLocations() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsLocations() })
+}
+
+// SettingsLocations says "Indexed locations"
+// in the language of msgs.
+//
+// The heading of the folders the file index covers.
+func (msgs Messages) SettingsLocations() string {
+	return Catalog.Format(msgs.locale, "settingsLocations", nil)
+}
+
+// SettingsAddLocation says "Add Folder…"
+// in the language the app shows.
+//
+// The button adding a folder to the index.
+func SettingsAddLocation() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAddLocation() })
+}
+
+// SettingsAddLocation says "Add Folder…"
+// in the language of msgs.
+//
+// The button adding a folder to the index.
+func (msgs Messages) SettingsAddLocation() string {
+	return Catalog.Format(msgs.locale, "settingsAddLocation", nil)
+}
+
+// SettingsExcluded says "Excluded folders"
+// in the language the app shows.
+//
+// The heading of the folders left out of the index.
+func SettingsExcluded() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsExcluded() })
+}
+
+// SettingsExcluded says "Excluded folders"
+// in the language of msgs.
+//
+// The heading of the folders left out of the index.
+func (msgs Messages) SettingsExcluded() string {
+	return Catalog.Format(msgs.locale, "settingsExcluded", nil)
+}
+
+// SettingsAddExcluded says "Exclude Folder…"
+// in the language the app shows.
+//
+// The button leaving a folder out of the index.
+func SettingsAddExcluded() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsAddExcluded() })
+}
+
+// SettingsAddExcluded says "Exclude Folder…"
+// in the language of msgs.
+//
+// The button leaving a folder out of the index.
+func (msgs Messages) SettingsAddExcluded() string {
+	return Catalog.Format(msgs.locale, "settingsAddExcluded", nil)
+}
+
+// SettingsRemove says "Remove {path}"
+// in the language the app shows.
+//
+// The accessible name of the button removing a folder from a list.
+func SettingsRemove(path string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRemove(path) })
+}
+
+// SettingsRemove says "Remove {path}"
+// in the language of msgs.
+//
+// The accessible name of the button removing a folder from a list.
+func (msgs Messages) SettingsRemove(path string) string {
+	return Catalog.Format(msgs.locale, "settingsRemove", map[string]any{"path": path})
+}
+
+// SettingsDefaultLocation says "Default"
+// in the language the app shows.
+//
+// The tag of a location the app indexes by default.
+func SettingsDefaultLocation() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsDefaultLocation() })
+}
+
+// SettingsDefaultLocation says "Default"
+// in the language of msgs.
+//
+// The tag of a location the app indexes by default.
+func (msgs Messages) SettingsDefaultLocation() string {
+	return Catalog.Format(msgs.locale, "settingsDefaultLocation", nil)
+}
+
+// SettingsHidden says "Index hidden files and folders"
+// in the language the app shows.
+//
+// The switch indexing files whose names start with a dot, and those the
+// system hides.
+func SettingsHidden() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsHidden() })
+}
+
+// SettingsHidden says "Index hidden files and folders"
+// in the language of msgs.
+//
+// The switch indexing files whose names start with a dot, and those the
+// system hides.
+func (msgs Messages) SettingsHidden() string {
+	return Catalog.Format(msgs.locale, "settingsHidden", nil)
+}
+
+// SettingsIndexStatus says "{count, plural, one {# file or folder indexed} other {# files and folders indexed}}"
+// in the language the app shows.
+//
+// How many files and folders can be searched.
+func SettingsIndexStatus(count int) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsIndexStatus(count) })
+}
+
+// SettingsIndexStatus says "{count, plural, one {# file or folder indexed} other {# files and folders indexed}}"
+// in the language of msgs.
+//
+// How many files and folders can be searched.
+func (msgs Messages) SettingsIndexStatus(count int) string {
+	return Catalog.Format(msgs.locale, "settingsIndexStatus", map[string]any{"count": count})
+}
+
+// SettingsRebuild says "Rebuild Index"
+// in the language the app shows.
+//
+// The button that scans every location again.
+func SettingsRebuild() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRebuild() })
+}
+
+// SettingsRebuild says "Rebuild Index"
+// in the language of msgs.
+//
+// The button that scans every location again.
+func (msgs Messages) SettingsRebuild() string {
+	return Catalog.Format(msgs.locale, "settingsRebuild", nil)
+}
+
+// TrayOpenSettings says "Settings…"
+// in the language the app shows.
+//
+// The tray menu item that opens the settings window.
+func TrayOpenSettings() string {
+	return i18n.Say(func(l string) string { return In(l).TrayOpenSettings() })
+}
+
+// TrayOpenSettings says "Settings…"
+// in the language of msgs.
+//
+// The tray menu item that opens the settings window.
+func (msgs Messages) TrayOpenSettings() string {
+	return Catalog.Format(msgs.locale, "trayOpenSettings", nil)
+}

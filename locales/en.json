@@ -149,5 +149,115 @@
   "trayTooltip": "Quicklaunch",
   "@trayTooltip": {
     "description": "The tooltip of the tray icon. The app's name, which is not translated."
+  },
+  "settingsTitle": "Quicklaunch Settings",
+  "@settingsTitle": {
+    "description": "The title of the settings window. Quicklaunch is the app's name, not translated."
+  },
+  "settingsSectionsLabel": "Settings",
+  "@settingsSectionsLabel": {
+    "description": "The accessible name of the list of the settings' pages, at the window's side."
+  },
+  "settingsGeneral": "General",
+  "@settingsGeneral": {
+    "description": "The page of general settings: the hotkey, login, language, terminal."
+  },
+  "settingsSearch": "Search",
+  "@settingsSearch": {
+    "description": "The page of what the file index covers."
+  },
+  "settingsHotkey": "Hotkey",
+  "@settingsHotkey": {
+    "description": "The label of the field recording the global shortcut that shows the panel."
+  },
+  "settingsHotkeyHint": "Press it anywhere to show or hide the panel. macOS gives a shortcut to every app that asks for it: pick one no other app uses.",
+  "@settingsHotkeyHint": {
+    "description": "Below the hotkey field."
+  },
+  "settingsHotkeyTaken": "{keys} is used by another app.",
+  "@settingsHotkeyTaken": {
+    "description": "When the hotkey the user recorded is taken.",
+    "placeholders": {
+      "keys": {
+        "type": "String",
+        "example": "Ctrl+Alt+Space"
+      }
+    }
+  },
+  "settingsHotkeyNone": "No hotkey: open the panel from the menu bar icon.",
+  "@settingsHotkeyNone": {
+    "description": "When the user cleared the hotkey."
+  },
+  "settingsOpenAtLogin": "Open at login",
+  "@settingsOpenAtLogin": {
+    "description": "The switch that starts the app when the user logs in."
+  },
+  "settingsLanguage": "Language",
+  "@settingsLanguage": {
+    "description": "The label of the choice of the app's language."
+  },
+  "settingsLanguageSystem": "Same as the system",
+  "@settingsLanguageSystem": {
+    "description": "The choice of the language the system uses."
+  },
+  "settingsTerminal": "Terminal app",
+  "@settingsTerminal": {
+    "description": "The field naming the terminal that Open in Terminal opens (macOS)."
+  },
+  "settingsTerminalHint": "The app's name, such as Terminal, iTerm or Ghostty.",
+  "@settingsTerminalHint": {
+    "description": "Below the terminal field."
+  },
+  "settingsLocations": "Indexed locations",
+  "@settingsLocations": {
+    "description": "The heading of the folders the file index covers."
+  },
+  "settingsAddLocation": "Add Folder…",
+  "@settingsAddLocation": {
+    "description": "The button adding a folder to the index."
+  },
+  "settingsExcluded": "Excluded folders",
+  "@settingsExcluded": {
+    "description": "The heading of the folders left out of the index."
+  },
+  "settingsAddExcluded": "Exclude Folder…",
+  "@settingsAddExcluded": {
+    "description": "The button leaving a folder out of the index."
+  },
+  "settingsRemove": "Remove {path}",
+  "@settingsRemove": {
+    "description": "The accessible name of the button removing a folder from a list.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "example": "/Users/ada/Work"
+      }
+    }
+  },
+  "settingsDefaultLocation": "Default",
+  "@settingsDefaultLocation": {
+    "description": "The tag of a location the app indexes by default."
+  },
+  "settingsHidden": "Index hidden files and folders",
+  "@settingsHidden": {
+    "description": "The switch indexing files whose names start with a dot, and those the system hides."
+  },
+  "settingsIndexStatus": "{count, plural, one {# file or folder indexed} other {# files and folders indexed}}",
+  "@settingsIndexStatus": {
+    "description": "How many files and folders can be searched.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "380415"
+      }
+    }
+  },
+  "settingsRebuild": "Rebuild Index",
+  "@settingsRebuild": {
+    "description": "The button that scans every location again."
+  },
+  "trayOpenSettings": "Settings…",
+  "@trayOpenSettings": {
+    "description": "The tray menu item that opens the settings window."
   }
 }

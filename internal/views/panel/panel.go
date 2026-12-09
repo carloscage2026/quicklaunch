@@ -33,6 +33,8 @@ type Deps struct {
 	Changed func(path string)
 	// Hide hides the panel.
 	Hide func()
+	// OpenSettings opens the settings window.
+	OpenSettings func()
 	// GOOS is the system whose actions and names the panel shows.
 	GOOS string
 	// Icon returns a result's icon, nil for none. It runs on the main
@@ -160,6 +162,7 @@ func (p *Panel) View() {
 	ui.Shortcut(theme.Primary, ui.KeyEnter, func() { p.runAction(actions.Reveal) })
 	ui.Shortcut(theme.Primary|ui.Shift, ui.KeyC, func() { p.runAction(actions.CopyPath) })
 	ui.Shortcut(theme.Primary, ui.KeyK, p.toggleMenu)
+	ui.Shortcut(theme.Primary, ui.KeyComma, p.openSettings)
 
 	ui.Column().Style(theme.Fill).Children(func() {
 		ui.Row().Style(searchRow).Children(func() {
@@ -206,6 +209,8 @@ func (p *Panel) textKey(k ui.TextKey) bool {
 		p.runAction(actions.CopyPath)
 	case k.Key == ui.KeyK && k.Mods == theme.Primary:
 		p.toggleMenu()
+	case k.Key == ui.KeyComma && k.Mods == theme.Primary:
+		p.openSettings()
 	case (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && k.Mods == 0:
 		by := 1
 		if k.Key == ui.KeyUp {
@@ -313,6 +318,13 @@ func (p *Panel) chosenResult() (search.Result, bool) {
 		return search.Result{}, false
 	}
 	return rs[i], true
+}
+
+// openSettings opens the settings window.
+func (p *Panel) openSettings() {
+	if p.deps.OpenSettings != nil {
+		p.deps.OpenSettings()
+	}
 }
 
 // enter runs the chosen action while the actions menu is open, and opens

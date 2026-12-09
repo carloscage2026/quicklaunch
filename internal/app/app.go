@@ -25,9 +25,11 @@ import (
 	"github.com/carloscage2026/quicklaunch/internal/search"
 	"github.com/carloscage2026/quicklaunch/internal/search/apps"
 	"github.com/carloscage2026/quicklaunch/internal/search/files"
+	"github.com/carloscage2026/quicklaunch/internal/settings"
 	"github.com/carloscage2026/quicklaunch/internal/system"
 	"github.com/carloscage2026/quicklaunch/internal/views/icons"
 	"github.com/carloscage2026/quicklaunch/internal/views/panel"
+	"github.com/carloscage2026/quicklaunch/internal/views/prefs"
 	"github.com/carloscage2026/quicklaunch/internal/views/theme"
 	"github.com/carloscage2026/quicklaunch/locales"
 )
@@ -41,9 +43,10 @@ const (
 // thread, from the app's lifecycle callbacks, the tray, the hotkey and the
 // windows.
 type App struct {
-	logs    io.Closer
-	shell   system.Shell
-	actions actions.Runner
+	logs     io.Closer
+	shell    system.Shell
+	actions  actions.Runner
+	settings *settings.Store
 
 	apps   *apps.Provider
 	index  *index.Index
@@ -69,6 +72,10 @@ type App struct {
 	panel    *panel.Panel
 	panelWin *mygo.Window
 	tray     *mygo.Tray
+	// prefs and prefsWin are the settings window, made the first time it
+	// opens.
+	prefs    *prefs.Prefs
+	prefsWin *mygo.Window
 
 	// listingApps is set while a goroutine lists the installed apps.
 	listingApps bool
@@ -90,6 +97,15 @@ func New() (*App, error) {
 		return nil, err
 	}
 	slog.Info("starting", "version", mygo.App.Version(), "dev", mygo.IsDev(), "os", runtime.GOOS)
+	data, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return nil, err
+	}
+	if a.settings, err = settings.Open(filepath.Join(data, "settings.json"), time.Now); err != nil {
+		return nil, err
+	}
+	a.actions.TerminalApp = a.settings.Get().TerminalApp
+	mygo.App.OnLocaleChanged(func(string) { a.localeChanged() })
 
 	mygo.App.OnSecondInstance(func([]string, string) { a.ShowPanel() })
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
@@ -129,13 +145,14 @@ func (a *App) Ready() {
 	a.engine = search.NewEngine(search.DefaultLimit, a.apps, files.New(a.index, a.home))
 	a.icons = icons.New(a.shell, theme.IconSize, maxScale)
 	a.panel = panel.New(panel.Deps{
-		Search:  a.engine.Search,
-		Open:    a.actions.Open,
-		Act:     a.act,
-		Changed: a.index.Hint,
-		Hide:    a.HidePanel,
-		Icon:    a.icons.For,
-		GOOS:    runtime.GOOS,
+		Search:       a.engine.Search,
+		Open:         a.actions.Open,
+		Act:          a.act,
+		Changed:      a.index.Hint,
+		Hide:         a.HidePanel,
+		OpenSettings: a.OpenSettings,
+		Icon:         a.icons.For,
+		GOOS:         runtime.GOOS,
 	})
 	a.panelWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "Quicklaunch",
@@ -163,11 +180,8 @@ func (a *App) Ready() {
 	a.panelWin.OnBlur(a.HidePanel) // the user went elsewhere
 
 	a.hotkey = hotkey.New(mygo.GlobalShortcut, a.TogglePanel)
-	acc, err := a.hotkey.RegisterFirst(hotkey.Defaults(runtime.GOOS))
-	if err != nil {
-		slog.Error("no global hotkey", "err", err)
-	}
-	a.panel.Hotkey.Set(acc)
+	a.registerHotkey()
+	a.settings.OnChange(a.settingsChanged)
 
 	if err := a.setUpTray(); err != nil {
 		slog.Error("no tray icon", "err", err)
@@ -180,6 +194,116 @@ func (a *App) Ready() {
 	if !mygo.App.WasOpenedAtLogin() {
 		a.ShowPanel() // started by the user: show what it does
 	}
+}
+
+// registerHotkey registers the hotkey the user chose, or the platform's
+// defaults, the first free one, when they chose none or theirs is taken
+// now: the panel must be reachable. One who turned it off has none.
+func (a *App) registerHotkey() {
+	switch acc := a.settings.Get().Hotkey; acc {
+	case settings.HotkeyNone:
+	case "":
+		if _, err := a.hotkey.RegisterFirst(hotkey.Defaults(runtime.GOOS)); err != nil {
+			slog.Error("no global hotkey", "err", err)
+		}
+	default:
+		if err := a.hotkey.Set(acc); err != nil {
+			slog.Warn("the chosen hotkey is taken, using a default", "err", err)
+			if _, err := a.hotkey.RegisterFirst(hotkey.Defaults(runtime.GOOS)); err != nil {
+				slog.Error("no global hotkey", "err", err)
+			}
+		}
+	}
+	a.panel.Hotkey.Set(a.hotkey.Current())
+}
+
+// settingsChanged applies what the user changed in the settings.
+func (a *App) settingsChanged(s settings.Settings) {
+	a.actions.TerminalApp = s.TerminalApp
+	a.configureIndex() // the index does nothing when what it covers is the same
+}
+
+// hotkeyChanged shows the hotkey the user set where the app shows it.
+func (a *App) hotkeyChanged(acc string) {
+	a.panel.Hotkey.Set(acc)
+	a.updateTrayMenu()
+}
+
+// localeChanged says the app's texts that are not native UI, which follows
+// the language itself, in the new language.
+func (a *App) localeChanged() {
+	a.updateTrayMenu()
+	if a.tray != nil {
+		a.tray.SetToolTip(locales.TrayTooltip())
+	}
+	if a.prefsWin != nil {
+		a.prefsWin.SetTitle(locales.SettingsTitle())
+	}
+}
+
+// OpenSettings shows the settings window, made the first time.
+func (a *App) OpenSettings() {
+	if a.panelWin == nil {
+		return // not ready yet
+	}
+	a.HidePanel()
+	if a.prefsWin == nil {
+		a.prefs = prefs.New(prefs.Deps{
+			Settings:       a.settings,
+			Hotkey:         a.hotkey,
+			HotkeyChanged:  a.hotkeyChanged,
+			OpenAtLogin:    mygo.App.OpenAtLogin,
+			SetOpenAtLogin: mygo.App.SetOpenAtLogin,
+			Locale:         mygo.App.ChosenLocale,
+			SetLocale:      mygo.App.SetLocale,
+			Languages:      mygo.App.Languages(),
+			PickFolder:     a.pickFolder,
+			Rebuild:        a.index.Rebuild,
+			GOOS:           runtime.GOOS,
+		})
+		a.prefs.DefaultRoots.Set(a.roots)
+		st := a.index.Status()
+		a.prefs.Entries.Set(st.Entries)
+		a.prefsWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:     locales.SettingsTitle(),
+			Width:     720,
+			Height:    520,
+			MinWidth:  560,
+			MinHeight: 400,
+			Hidden:    true,
+			StateKey:  "settings",
+			Content:   ui.View(a.prefs.View),
+		})
+		// Hidden rather than closed, so it opens again as it was; quitting
+		// closes it.
+		a.prefsWin.OnClose(func(e *mygo.CloseEvent) {
+			if !a.quitting {
+				e.PreventDefault()
+				a.prefsWin.Hide()
+			}
+		})
+	}
+	a.prefs.Refresh()
+	a.prefsWin.Show()
+	a.prefsWin.Focus()
+	mygo.App.Focus() // an app without a Dock icon comes to the front for its window
+}
+
+// pickFolder asks for a folder in a dialog over the settings window, off
+// the main thread, which the dialog would block.
+func (a *App) pickFolder(done func(path string)) {
+	win := a.prefsWin
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Directory: true, CreateDirectories: true})
+		if err != nil {
+			slog.Warn("the folder dialog failed", "err", err)
+		}
+		path := ""
+		if len(paths) > 0 {
+			path = paths[0]
+		}
+		win.Update(func() { done(path) })
+	}()
 }
 
 // act runs an action of the panel's on a result.
@@ -270,9 +394,10 @@ func (a *App) configureIndex() {
 		return
 	}
 	a.rootsBusy = true
+	user := a.settings.Get().Index
 	go func() {
 		roots := index.DefaultRoots(a.home)
-		opts := indexOptions(runtime.GOOS, a.home, roots, a.perms.FullDiskAccess())
+		opts := indexOptions(runtime.GOOS, a.home, roots, user, a.perms.FullDiskAccess())
 		a.index.Configure(opts)
 		a.panelWin.Update(func() {
 			a.rootsBusy = false
@@ -280,6 +405,13 @@ func (a *App) configureIndex() {
 				a.roots = roots
 				slog.Info("indexing", "roots", len(opts.Roots), "closed", len(opts.Closed))
 			}
+			if a.prefs != nil {
+				a.prefs.DefaultRoots.Set(roots)
+			}
+			if a.settings.Get().Index.Equal(user) {
+				return
+			}
+			a.configureIndex() // the settings changed while the roots were looked for
 		})
 	}()
 }
@@ -318,10 +450,14 @@ func (a *App) indexChanged() {
 	a.panelWin.Update(func() {
 		a.indexPosted.Store(false)
 		st := a.index.Status()
+		found := -1
 		if st.Scanning {
-			a.panel.Indexing.Set(int(st.Found))
-		} else {
-			a.panel.Indexing.Set(-1)
+			found = int(st.Found)
+		}
+		a.panel.Indexing.Set(found)
+		if a.prefs != nil {
+			a.prefs.Indexing.Set(found)
+			a.prefs.Entries.Set(st.Entries)
 		}
 		if st.Gen != a.lastIndexGen {
 			a.lastIndexGen = st.Gen
@@ -353,6 +489,7 @@ func (a *App) updateTrayMenu() {
 	}
 	a.tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		{Label: locales.TrayOpen(), Accelerator: a.hotkey.Current(), Click: func(*mygo.MenuItem, *mygo.Window) { a.ShowPanel() }},
+		{Label: locales.TrayOpenSettings(), Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.OpenSettings() }},
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
 	}))

@@ -28,9 +28,10 @@ type fixture struct {
 	hidden   int
 	// acted records the actions run, as "<action> <id>", changed the
 	// paths the panel said it changed, and actErr fails the actions.
-	acted   []string
-	changed []string
-	actErr  error
+	acted    []string
+	changed  []string
+	actErr   error
+	settings int // times the settings were opened
 }
 
 // request is a search the panel runs, waiting for its answer.
@@ -78,10 +79,11 @@ func newFixture(t *testing.T) *fixture {
 			f.acted = append(f.acted, string(id)+" "+r.ID)
 			return f.actErr
 		},
-		Changed: func(path string) { f.changed = append(f.changed, path) },
-		Hide:    func() { f.hidden++ },
-		Icon:    func(search.Result) *ui.Bitmap { return nil },
-		GOOS:    "darwin",
+		Changed:      func(path string) { f.changed = append(f.changed, path) },
+		Hide:         func() { f.hidden++ },
+		OpenSettings: func() { f.settings++ },
+		Icon:         func(search.Result) *ui.Bitmap { return nil },
+		GOOS:         "darwin",
 	})
 	f.p.Hotkey.Set("Alt+Shift+Space")
 	f.tt = ui.NewTester(f.p.View, 680, 420)
@@ -408,6 +410,14 @@ func TestActionFailure(t *testing.T) {
 	}
 	if !f.tt.HasExactText("That didn't work: trash <path>: no trash on this volume") || len(f.changed) != 0 {
 		t.Errorf("texts %q, changed %q", f.tt.Texts(), f.changed)
+	}
+}
+
+func TestOpenSettingsShortcut(t *testing.T) {
+	f := newFixture(t)
+	f.tt.Key(theme.Primary, ui.KeyComma)
+	if f.settings != 1 {
+		t.Errorf("the settings opened %d times", f.settings)
 	}
 }
 

@@ -343,6 +343,20 @@ func (x *Index) Hint(path string) {
 	}
 }
 
+// Rebuild scans every root again, as the user asks when the index seems
+// wrong. What is indexed stays searchable until each root's scan replaces
+// it.
+func (x *Index) Rebuild() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for _, r := range x.roots {
+		if !r.closed {
+			r.needScan = true
+		}
+	}
+	x.wake.Broadcast()
+}
+
 // Reconcile has the index compare every root with the disk, finding what
 // changed that no watch told.
 func (x *Index) Reconcile() {

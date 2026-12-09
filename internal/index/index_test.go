@@ -131,6 +131,18 @@ func TestScanAndSearch(t *testing.T) {
 	}
 }
 
+func TestRebuild(t *testing.T) {
+	root := t.TempDir()
+	makeTree(t, root, "a/one.txt")
+	x := scanned(t, Options{Roots: []string{root}})
+	makeTree(t, root, "a/two.txt")
+	x.Rebuild()
+	settle(t, x)
+	if got := rel(t, root, find(t, x, "two", 5)); !slices.Equal(got, []string{"a/two.txt"}) {
+		t.Errorf("after Rebuild: %q", got)
+	}
+}
+
 func TestHiddenOption(t *testing.T) {
 	root := t.TempDir()
 	makeTree(t, root, ".config/settings.json", "visible.txt")
