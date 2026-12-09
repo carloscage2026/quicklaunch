@@ -45,7 +45,7 @@ func flatOf(recs ...rec) *flat {
 // relative to the root, in the order of its entries.
 func treeOf(t *testing.T, f *filter, recs ...rec) (*segment, []string) {
 	t.Helper()
-	seg, err := flatOf(recs...).tree("/vol", [32]byte{}, f)
+	seg, err := flatOf(recs...).tree("/vol", [32]byte{}, f, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestTreeDropsOrphans(t *testing.T) {
 }
 
 func TestTreeNeedsTheRoot(t *testing.T) {
-	_, err := flatOf(rec{ref(64, 1), rootRef, 0, "a"}).tree("/vol", [32]byte{}, newFilter(Options{}, runtime.GOOS))
+	_, err := flatOf(rec{ref(64, 1), rootRef, 0, "a"}).tree("/vol", [32]byte{}, newFilter(Options{}, runtime.GOOS), nil)
 	if !errors.Is(err, errNoVolumeRoot) {
 		t.Errorf("tree without a root = %v", err)
 	}
@@ -201,7 +201,7 @@ func TestTreeFilterOfWindows(t *testing.T) {
 		rec{ref(66, 1), rootRef, dir, "Program Files"},
 		rec{ref(67, 1), ref(66, 1), dir, "$Recycle.Bin"}, // only the top of a drive is the system's
 	)
-	seg, err := flatOf(recs...).tree("/", [32]byte{}, newFilter(Options{}, "windows"))
+	seg, err := flatOf(recs...).tree("/", [32]byte{}, newFilter(Options{}, "windows"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestFlatSortsRecords(t *testing.T) {
 	if !fl.unordered {
 		t.Fatal("records out of order were not noticed")
 	}
-	seg, err := fl.tree("/vol", [32]byte{}, newFilter(Options{}, runtime.GOOS))
+	seg, err := fl.tree("/vol", [32]byte{}, newFilter(Options{}, runtime.GOOS), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -765,7 +765,7 @@ func syntheticFlat(n int) *flat {
 
 func TestSyntheticTree(t *testing.T) {
 	fl := syntheticFlat(50_000)
-	seg, err := fl.tree("/vol", [32]byte{}, newFilter(Options{}, runtime.GOOS))
+	seg, err := fl.tree("/vol", [32]byte{}, newFilter(Options{}, runtime.GOOS), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -796,7 +796,7 @@ func BenchmarkTree1M(b *testing.B) {
 	var seg *segment
 	for b.Loop() {
 		var err error
-		if seg, err = fl.tree("/vol", [32]byte{}, f); err != nil {
+		if seg, err = fl.tree("/vol", [32]byte{}, f, nil); err != nil {
 			b.Fatal(err)
 		}
 	}

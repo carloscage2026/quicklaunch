@@ -187,7 +187,7 @@ func (x *Index) compactRoot(r *root) {
 		x.mu.Unlock()
 		return
 	}
-	cur, cursor, f := layer{r.seg, r.ov}, r.cursor, x.filter
+	cur, cursor, f, vis := layer{r.seg, r.ov}, r.cursor, x.filter, r.vis
 	x.mu.Unlock()
 
 	start := time.Now()
@@ -214,7 +214,7 @@ func (x *Index) compactRoot(r *root) {
 		since := latest.batches[len(cur.ov.batches):]
 		x.mu.Unlock()
 
-		ov, rescan := replay(layer{seg, nil}, f, since)
+		ov, rescan := replay(layer{seg, nil}, f, vis, since)
 		x.at("replayed")
 
 		x.mu.Lock()
@@ -331,6 +331,7 @@ func (x *Index) runResume(j *work) {
 	case err == nil:
 		r.stopWatching()
 		clear(r.pending)
+		r.vis = x.visibilityOf(src)
 		t = x.newTailer(r, src, seg)
 	case errors.Is(err, errJournalMoved), errors.Is(err, ntfs.ErrCursorLost), errors.Is(err, ntfs.ErrNoJournal):
 		slog.Info("the volume's journal does not hold the snapshot's position, listing it again")

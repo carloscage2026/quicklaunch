@@ -284,7 +284,7 @@ func (t *tailer) flush(changes []ntfs.Change, next int64) bool {
 			x.mu.Unlock()
 			return false
 		}
-		cur, f := layer{r.seg, r.ov}, x.filter
+		cur, f, vis := layer{r.seg, r.ov}, x.filter, r.vis
 		if len(changes) == 0 {
 			r.cursor = next
 			x.mu.Unlock()
@@ -292,7 +292,7 @@ func (t *tailer) flush(changes []ntfs.Change, next int64) bool {
 		}
 		x.mu.Unlock()
 
-		ov, rescan := applyChanges(cur, f, changes)
+		ov, rescan := applyChanges(cur, f, vis, changes)
 
 		x.mu.Lock()
 		if x.closed || r.tail != t {

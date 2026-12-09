@@ -8,13 +8,21 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"github.com/egoist/mygo"
 
 	"github.com/carloscage2026/quicklaunch/internal/app"
+	"github.com/carloscage2026/quicklaunch/internal/ntfs"
 )
 
 func main() {
+	// This program, started by the app with a flag, as an administrator the
+	// user allowed, to read the drives the app may not: it has no window, no
+	// tray icon, and no lock of its own, and does nothing else.
+	if len(os.Args) > 1 && os.Args[1] == ntfs.HelperFlag {
+		os.Exit(ntfs.RunHelper(os.Args[2:]))
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return // the running instance shows its panel (OnSecondInstance)
 	}

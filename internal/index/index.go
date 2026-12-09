@@ -71,6 +71,11 @@ type Config struct {
 	// Clock times the batching of a journal's changes and the listing
 	// again of a root whose journal failed. nil is the system's.
 	Clock Clock
+	// Probe tries to list a folder, for a root read with more rights than the
+	// user has, whose folders the user may not list are left out: nil when it
+	// may be listed, an error that is fs.ErrPermission when it may not. nil is
+	// opening the folder.
+	Probe func(path string) error
 }
 
 // Status is what the index is doing, for the panel to show.
@@ -129,6 +134,9 @@ type root struct {
 	ov     *overlay
 	tail   *tailer
 	cursor int64
+	// vis says which folders of a root read with more rights than the user
+	// has the user may list: nil for the others.
+	vis *visibility
 	// resume says the root's segment is one a snapshot gave, of a volume,
 	// which the volume's journal can bring up to date if it still holds the
 	// position the segment is as of: the root is not listed again unless
@@ -624,7 +632,7 @@ func (x *Index) scanner(opts Options) *scanner {
 func (x *Index) runScan(j *work) {
 	start := time.Now()
 	x.cfg.OnChange()
-	seg, src, err := x.scanVolume(j)
+	seg, src, vis, err := x.scanVolume(j)
 	if err == nil && seg == nil {
 		var tree *node
 		if tree, err = x.scanner(j.opts).scan(j.ctx, j.r.path, filepath.Base(j.r.path)); err == nil {
@@ -650,6 +658,7 @@ func (x *Index) runScan(j *work) {
 		r.stopWatching()
 		clear(r.pending)
 		r.deep, r.watchFailed = false, false
+		r.vis = vis
 		t = x.newTailer(r, src, seg)
 	} else if x.cfg.Watcher != nil && r.stopWatch == nil && !r.closed {
 		x.watch(r)

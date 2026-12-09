@@ -471,7 +471,7 @@ func TestApplyingTheSameChangesTwiceChangesNothing(t *testing.T) {
 	}
 	f := newFilter(Options{}, runtime.GOOS)
 
-	once, _ := applyChanges(l, f, b.Changes)
+	once, _ := applyChanges(l, f, nil, b.Changes)
 	if once == nil {
 		t.Fatal("the changes changed nothing")
 	}
@@ -497,7 +497,7 @@ func TestApplyingTheSameChangesTwiceChangesNothing(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	twice, rescan := applyChanges(layer{l.seg, once}, f, b.Changes)
+	twice, rescan := applyChanges(layer{l.seg, once}, f, nil, b.Changes)
 	if rescan {
 		t.Error("the same changes again asked for a new listing")
 	}
@@ -532,11 +532,11 @@ func TestRenameRecordSplitByABatch(t *testing.T) {
 		}
 		f := newFilter(Options{}, runtime.GOOS)
 
-		first, _ := applyChanges(l, f, b.Changes[:1]) // the old name's record
+		first, _ := applyChanges(l, f, nil, b.Changes[:1]) // the old name's record
 		if first != nil {
 			t.Errorf("cumulative %v: the old name's record alone changed the index", cumulative)
 		}
-		second, _ := applyChanges(l, f, b.Changes[1:])
+		second, _ := applyChanges(l, f, nil, b.Changes[1:])
 		if second == nil || second.live != 1 || second.nDead != 1 || second.add.name(0) != "new.txt" {
 			t.Errorf("cumulative %v: the new name's record made %+v", cumulative, second)
 		}

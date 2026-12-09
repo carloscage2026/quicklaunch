@@ -134,3 +134,17 @@ var (
 	// ErrClosed is returned by the calls of a Source that was closed.
 	ErrClosed = errors.New("ntfs: the source is closed")
 )
+
+// Restricted is implemented by a Source that reads more of a volume than the
+// user may see: the helper's has administrator rights, and lists the folders
+// of the other accounts, which a walk of the folders by the user does not.
+type Restricted interface {
+	Restricted() bool
+}
+
+// IsRestricted reports whether src reads more than the user may see, so the
+// index leaves out the folders the user cannot list.
+func IsRestricted(src Source) bool {
+	r, ok := src.(Restricted)
+	return ok && r.Restricted()
+}

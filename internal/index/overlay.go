@@ -129,6 +129,7 @@ func coalesce(changes []ntfs.Change) []item {
 // is touched, and is used once.
 type builder struct {
 	f    *filter
+	vis  *visibility
 	base *segment
 
 	dead    []uint64
@@ -152,10 +153,11 @@ type builder struct {
 
 // newBuilder starts from layer l: a copy of its overlay, or nothing for a
 // root without one.
-func newBuilder(l layer, f *filter) *builder {
+func newBuilder(l layer, f *filter, vis *visibility) *builder {
 	base := l.seg
 	b := &builder{
 		f:     f,
+		vis:   vis,
 		base:  base,
 		dead:  make([]uint64, (len(base.entries)+63)/64),
 		byFRN: map[uint64]int32{},
@@ -462,7 +464,8 @@ func (b *builder) keepUnder(it *item, parent loc, dir bool) bool {
 		return false
 	}
 	name := string(it.Name)
-	return !b.f.skipDir(filepath.Join(b.path(parent), name), name, parent == baseLoc(0))
+	path := filepath.Join(b.path(parent), name)
+	return !b.f.skipDir(path, name, parent == baseLoc(0)) && b.vis.listable(path, it.SecurityID)
 }
 
 // finish returns the overlay of the changes made so far. prev is the
@@ -485,18 +488,19 @@ func (b *builder) finish(prev *overlay, appended [][]item) *overlay {
 
 // applyChanges applies the changes of the journal to a layer, which it does
 // not change, and returns the overlay that follows. rescan says a folder
-// came in that only listing the volume again can fill.
-func applyChanges(l layer, f *filter, changes []ntfs.Change) (ov *overlay, rescan bool) {
+// came in that only listing the volume again can fill. vis, when not nil,
+// says which folders the user may list.
+func applyChanges(l layer, f *filter, vis *visibility, changes []ntfs.Change) (ov *overlay, rescan bool) {
 	items := coalesce(changes)
-	b := newBuilder(l, f)
+	b := newBuilder(l, f, vis)
 	b.apply(items)
 	return b.finish(l.ov, [][]item{items}), b.rescan
 }
 
 // replay applies batches kept from before to a layer, the segment a
 // compaction made, to make the overlay of what happened while it was made.
-func replay(l layer, f *filter, batches [][]item) (ov *overlay, rescan bool) {
-	b := newBuilder(l, f)
+func replay(l layer, f *filter, vis *visibility, batches [][]item) (ov *overlay, rescan bool) {
+	b := newBuilder(l, f, vis)
 	for _, items := range batches {
 		b.apply(items)
 	}

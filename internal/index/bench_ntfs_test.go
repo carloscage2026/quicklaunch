@@ -29,7 +29,7 @@ func benchBase(b *testing.B) (*segment, *filter) {
 	b.Helper()
 	benchOnce.Do(func() {
 		benchFlt = newFilter(Options{ExcludeNames: DefaultExcludeNames}, runtime.GOOS)
-		seg, err := syntheticFlat(1_000_000).tree("/vol", [32]byte{}, benchFlt)
+		seg, err := syntheticFlat(1_000_000).tree("/vol", [32]byte{}, benchFlt, nil)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func benchOverlay(b *testing.B) layer {
 	base, f := benchBase(b)
 	l := layer{base, nil}
 	for seed := uint64(1); l.ov == nil || l.ov.weight() < 15_000; seed++ {
-		ov, _ := applyChanges(l, f, benchChanges(base, 1000, seed, int64(seed)*1_000_000))
+		ov, _ := applyChanges(l, f, nil, benchChanges(base, 1000, seed, int64(seed)*1_000_000))
 		l.ov = ov
 	}
 	return l
@@ -116,13 +116,13 @@ func BenchmarkBuildMFT1M(b *testing.B) {
 	var seg *segment
 	used := heapIn(func() {
 		var err error
-		if seg, err = fl.tree("/vol", [32]byte{}, f); err != nil {
+		if seg, err = fl.tree("/vol", [32]byte{}, f, nil); err != nil {
 			b.Fatal(err)
 		}
 	})
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := fl.tree("/vol", [32]byte{}, f); err != nil {
+		if _, err := fl.tree("/vol", [32]byte{}, f, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -138,7 +138,7 @@ func BenchmarkApply1K(b *testing.B) {
 	b.ReportAllocs()
 	var ov *overlay
 	for b.Loop() {
-		ov, _ = applyChanges(layer{base, nil}, f, changes)
+		ov, _ = applyChanges(layer{base, nil}, f, nil, changes)
 	}
 	b.ReportMetric(float64(ov.weight()), "overlay-entries")
 }
@@ -151,7 +151,7 @@ func BenchmarkApplyOnAnOverlay(b *testing.B) {
 	changes := benchChanges(l.seg, 1000, 99, 1<<40)
 	b.ReportAllocs()
 	for b.Loop() {
-		applyChanges(l, f, changes)
+		applyChanges(l, f, nil, changes)
 	}
 }
 

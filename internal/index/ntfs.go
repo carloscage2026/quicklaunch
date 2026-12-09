@@ -91,7 +91,7 @@ func (f *filter) keepRecord(e ntfs.Entry) bool {
 // big arrays the collector does not look into. It is the tree's input.
 type flat struct {
 	frn, parent []uint64
-	attr        []uint32
+	attr, sec   []uint32
 	nameOff     []uint32
 	nameLen     []uint16
 	names       []byte
@@ -106,6 +106,7 @@ func newFlat(sizeHint int) *flat {
 		frn:     make([]uint64, 0, sizeHint),
 		parent:  make([]uint64, 0, sizeHint),
 		attr:    make([]uint32, 0, sizeHint),
+		sec:     make([]uint32, 0, sizeHint),
 		nameOff: make([]uint32, 0, sizeHint),
 		nameLen: make([]uint16, 0, sizeHint),
 		names:   make([]byte, 0, sizeHint*16),
@@ -123,6 +124,7 @@ func (fl *flat) add(e ntfs.Entry) {
 	fl.frn = append(fl.frn, e.FRN)
 	fl.parent = append(fl.parent, e.Parent)
 	fl.attr = append(fl.attr, e.Attr)
+	fl.sec = append(fl.sec, e.SecurityID)
 	fl.nameOff = append(fl.nameOff, uint32(len(fl.names)))
 	fl.nameLen = append(fl.nameLen, uint16(len(name)))
 	fl.names = append(fl.names, name...)
@@ -148,7 +150,7 @@ func (fl *flat) sort() {
 		if k+1 < len(order) && recordOrder(fl.frn[i], fl.frn[order[k+1]]) == 0 {
 			continue
 		}
-		out.add(ntfs.Entry{FRN: fl.frn[i], Parent: fl.parent[i], Attr: fl.attr[i], Name: fl.name(i)})
+		out.add(ntfs.Entry{FRN: fl.frn[i], Parent: fl.parent[i], Attr: fl.attr[i], SecurityID: fl.sec[i], Name: fl.name(i)})
 	}
 	*fl = *out
 }
@@ -166,12 +168,13 @@ func (fl *flat) find(frn uint64) int32 {
 var errNoVolumeRoot = errors.New("index: the volume's file table has no root folder")
 
 // tree packs the records into the segment of root, the folder they are the
-// drive of, with the folders left out that the filter says, and the entries
+// drive of, with the folders left out that the filter says, and those vis says
+// the user cannot list, and the entries
 // in the order a scan of folders gives them: depth first, the names of a
 // folder in order. Records whose folder is not listed, or is another
 // record by now, are orphans, and are not in it. hash is the options root
 // was listed with.
-func (fl *flat) tree(root string, hash [32]byte, f *filter) (*segment, error) {
+func (fl *flat) tree(root string, hash [32]byte, f *filter, vis *visibility) (*segment, error) {
 	if fl.unordered {
 		fl.sort()
 	}
@@ -259,7 +262,7 @@ func (fl *flat) tree(root string, hash [32]byte, f *filter) (*segment, error) {
 			continue
 		}
 		path := filepath.Join(parentPath, name)
-		if f.skipDir(path, name, atTop) {
+		if f.skipDir(path, name, atTop) || !vis.listable(path, fl.sec[k]) {
 			continue
 		}
 		ent := add(k, name, true, parentEnt)
@@ -284,13 +287,13 @@ func (fl *flat) tree(root string, hash [32]byte, f *filter) (*segment, error) {
 // not open it, and the root is walked: a volume that is not NTFS, that has
 // no journal, that the process may not read, or whose listing failed. It
 // returns the context's error when the scan was stopped.
-func (x *Index) scanVolume(j *work) (*segment, ntfs.Source, error) {
+func (x *Index) scanVolume(j *work) (*segment, ntfs.Source, *visibility, error) {
 	if x.cfg.Volumes == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	src, err := x.cfg.Volumes.Open(j.ctx, j.r.path, j.opts.NTFS)
 	if err != nil {
-		return nil, nil, x.walkInstead(j, err)
+		return nil, nil, nil, x.walkInstead(j, err)
 	}
 	kept := false
 	defer func() {
@@ -303,7 +306,7 @@ func (x *Index) scanVolume(j *work) (*segment, ntfs.Source, error) {
 	// listing saw it or not.
 	jr, err := src.Journal(j.ctx)
 	if err != nil {
-		return nil, nil, x.walkInstead(j, err)
+		return nil, nil, nil, x.walkInstead(j, err)
 	}
 	f := newFilter(j.opts, x.cfg.GOOS)
 	fl := newFlat(1 << 16)
@@ -318,15 +321,25 @@ func (x *Index) scanVolume(j *work) (*segment, ntfs.Source, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, nil, x.walkInstead(j, err)
+		return nil, nil, nil, x.walkInstead(j, err)
 	}
-	seg, err := fl.tree(j.r.path, j.hash, f)
+	vis := x.visibilityOf(src)
+	seg, err := fl.tree(j.r.path, j.hash, f, vis)
 	if err != nil {
-		return nil, nil, x.walkInstead(j, err)
+		return nil, nil, nil, x.walkInstead(j, err)
 	}
 	seg.ntfs.journalID, seg.ntfs.serial, seg.ntfs.cursor = jr.ID, jr.Serial, jr.Next
 	kept = true
-	return seg, src, nil
+	return seg, src, vis, nil
+}
+
+// visibilityOf returns what says which folders of a volume the user may list,
+// nil when src reads no more than the user may see.
+func (x *Index) visibilityOf(src ntfs.Source) *visibility {
+	if !ntfs.IsRestricted(src) {
+		return nil
+	}
+	return newVisibility(x.cfg.Probe)
 }
 
 // walkInstead says what a volume that could not be read means: the root is
