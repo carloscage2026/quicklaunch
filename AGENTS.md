@@ -7,7 +7,7 @@
 Quicklaunch 是一个 Listary 式的键盘启动器：全局热键唤出浮动面板，搜索应用、文件和文件夹，并对结果执行操作。
 
 - 界面用 [MyGo](https://mygo.run/) 的原生 UI（package `ui`）编写，由 MyGo 在 GPU 上绘制，没有 HTML、JavaScript 和 webview。
-- 正式支持 macOS 12+ 和 Windows 10/11，两个平台都要真机验证。Linux 只保证能编译、单元测试能通过。
+- 正式支持 macOS 13+ 和 Windows 10/11，两个平台都要真机验证。Linux 只保证能编译、单元测试能通过。
 - 应用常驻托盘，没有 Dock 图标和任务栏按钮，同一时间只运行一个实例。
 - 应用名 `Quicklaunch`，slug `quicklaunch`，identifier `io.github.carloscage2026.quicklaunch`，Go 模块 `github.com/carloscage2026/quicklaunch`。identifier 和 slug 发布后不再修改：系统按它们保存授权、偏好和更新包。
 
