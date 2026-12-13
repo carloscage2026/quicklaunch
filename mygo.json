@@ -8,7 +8,7 @@
   "out": "build",
   "i18n": { "dir": "locales", "source": "en" },
   "macos": {
-    "minimumSystemVersion": "12.0",
+    "minimumSystemVersion": "13.0",
     "infoPlist": {
       "LSUIElement": true,
       "LSApplicationCategoryType": "public.app-category.productivity"

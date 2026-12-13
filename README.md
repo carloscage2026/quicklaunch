@@ -2,7 +2,7 @@
 
 Quicklaunch 是一个键盘启动器，交互方式参考 Listary：按下全局热键，在任何应用之上唤出搜索面板，输入几个字母就能找到并打开应用、文件和文件夹。它用 [MyGo](https://mygo.run/) 的原生 UI 编写，纯 Go 实现，不用 cgo，也不用 webview。
 
-正式支持 macOS 12 及以上和 Windows 10/11。
+正式支持 macOS 13 及以上和 Windows 10/11。
 
 > 项目处于早期开发阶段，第一个版本以 beta 发布。
 

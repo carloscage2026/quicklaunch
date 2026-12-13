@@ -118,7 +118,7 @@ func (f *fixture) settle(query string) {
 }
 
 // setLocale shows tt in the language of tag, and English again as the
-// test ends, for the tests after it. MyGo v1.0.0-beta.7 keeps the last
+// test ends, for the tests after it. MyGo v1.0.0-beta.12 keeps the last
 // language any tester was told in a package variable, and tells a window
 // of a change only when tag differs from it: a second tester asked for
 // zh-Hans would stay in English. Going through "en" first tells it.
